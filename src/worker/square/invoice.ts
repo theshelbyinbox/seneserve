@@ -106,8 +106,7 @@ route("POST", "/api/orders/:id/invoice", async (ctx) => {
     }
 
     // 2. The order, line by line, with her discounts and shipping, so the total matches SeneServe.
-    let squareOrder = order.square_order_id;
-    if (!squareOrder) {
+    const makeSquareOrder = async () => {
       const lines = items.map((l, i) => ({
         uid: `l${i}`, name: l.name, quantity: String(l.quantity), base_price_money: money(l.unit_price_cents),
         ...(l.discount_cents > 0 ? { applied_discounts: [{ discount_uid: `d${i}` }] } : {}),
@@ -115,7 +114,7 @@ route("POST", "/api/orders/:id/invoice", async (ctx) => {
       const discounts = items.flatMap((l, i) => (l.discount_cents > 0
         ? [{ uid: `d${i}`, name: "Discount", amount_money: money(l.discount_cents), scope: "LINE_ITEM" }] : []));
       const made = await sq.call<{ order?: { id: string } }>("POST", "/v2/orders", {
-        idempotency_key: `ord-${order.id}`,
+        idempotency_key: crypto.randomUUID(),
         order: {
           location_id: sq.locationId, customer_id: squareCustomer, reference_id: `SeneServe #${order.number}`,
           line_items: lines, discounts: discounts.length ? discounts : undefined,
@@ -123,14 +122,51 @@ route("POST", "/api/orders/:id/invoice", async (ctx) => {
             ? [{ name: "Shipping", amount_money: money(order.shipping_cents), calculation_phase: "TOTAL_PHASE" }] : undefined,
         },
       });
-      squareOrder = made.order!.id;
-      await ctx.db.run("UPDATE orders SET square_order_id = ?3 WHERE distributor_id = ?1 AND id = ?2", order.id, squareOrder);
+      await ctx.db.run("UPDATE orders SET square_order_id = ?3 WHERE distributor_id = ?1 AND id = ?2", order.id, made.order!.id);
+      return made.order!.id;
+    };
+    let squareOrder = order.square_order_id ?? await makeSquareOrder();
+
+    // 3. Is there already an invoice on this order from an earlier try? Square allows only one per order.
+    type Inv = { id: string; version: number; status?: string; order_id?: string; public_url?: string };
+    let existing: Inv | null = null;
+    if (order.square_invoice_id) {
+      existing = (await sq.call<{ invoice?: Inv }>("GET", `/v2/invoices/${encodeURIComponent(order.square_invoice_id)}`).catch(() => ({ invoice: undefined }))).invoice ?? null;
+    } else {
+      const found = await sq.call<{ invoices?: Inv[] }>("POST", "/v2/invoices/search", {
+        query: { filter: { location_ids: [sq.locationId], customer_ids: [squareCustomer] }, sort: { field: "INVOICE_SORT_DATE", order: "DESC" } },
+        limit: 100,
+      }).catch(() => ({ invoices: [] as Inv[] }));
+      existing = found.invoices?.find((i) => i.order_id === squareOrder) ?? null;
+    }
+    const saveInvoice = (id: string | null, url: string | null) => ctx.db.run(
+      "UPDATE orders SET square_invoice_id = ?3, square_invoice_url = ?4 WHERE distributor_id = ?1 AND id = ?2", order.id, id, url,
+    );
+    if (existing) {
+      if (existing.status === "DRAFT") {
+        // A draft keeps the contact details from when it was made, so start it fresh.
+        await sq.call("DELETE", `/v2/invoices/${encodeURIComponent(existing.id)}?version=${existing.version}`).catch(() => null);
+        await saveInvoice(null, null);
+      } else if (["UNPAID", "SCHEDULED", "PARTIALLY_PAID", "PAID"].includes(existing.status ?? "") && existing.public_url) {
+        await ctx.db.run(
+          `UPDATE orders SET square_invoice_id = ?3, square_invoice_url = ?4, payment = 'square_invoice',
+                  messaged_at = COALESCE(messaged_at, ?5), invoiced_at = COALESCE(invoiced_at, ?5),
+                  paid_at = CASE WHEN ?6 THEN COALESCE(paid_at, ?5) ELSE paid_at END, updated_at = datetime('now')
+            WHERE distributor_id = ?1 AND id = ?2`,
+          order.id, existing.id, existing.public_url, s.today, existing.status === "PAID" ? 1 : 0,
+        );
+        return json({ url: existing.public_url });
+      } else {
+        // Canceled or failed: that Square order can't take a new invoice, so make a fresh one.
+        await saveInvoice(null, null);
+        squareOrder = await makeSquareOrder();
+      }
     }
 
-    // 3. The invoice. She shares the link herself, so Square doesn't email anyone.
+    // 4. The invoice. She shares the link herself, so Square doesn't email anyone.
     const days = Math.min(30, Math.max(0, Math.round(Number(due_days ?? 3))));
-    const created = await sq.call<{ invoice?: { id: string; version: number } }>("POST", "/v2/invoices", {
-      idempotency_key: `inv-${order.id}`,
+    const created = await sq.call<{ invoice?: Inv }>("POST", "/v2/invoices", {
+      idempotency_key: crypto.randomUUID(),
       invoice: {
         location_id: sq.locationId, order_id: squareOrder, primary_recipient: { customer_id: squareCustomer },
         delivery_method: "SHARE_MANUALLY", title: `Order #${order.number}`,
@@ -139,9 +175,18 @@ route("POST", "/api/orders/:id/invoice", async (ctx) => {
       },
     });
     const inv = created.invoice!;
-    const published = await sq.call<{ invoice?: { id: string; public_url?: string } }>("POST", `/v2/invoices/${inv.id}/publish`, {
-      version: inv.version, idempotency_key: `pub-${order.id}`,
-    });
+    await saveInvoice(inv.id, null); // remembered right away, so a later try never makes a second one
+    let published: { invoice?: Inv };
+    try {
+      published = await sq.call<{ invoice?: Inv }>("POST", `/v2/invoices/${inv.id}/publish`, {
+        version: inv.version, idempotency_key: crypto.randomUUID(),
+      });
+    } catch (err) {
+      // Leave nothing half-made behind: remove the draft so the next try starts clean.
+      await sq.call("DELETE", `/v2/invoices/${encodeURIComponent(inv.id)}?version=${inv.version}`).catch(() => null);
+      await saveInvoice(null, null);
+      throw err;
+    }
     const url = published.invoice?.public_url ?? null;
     await ctx.db.run(
       `UPDATE orders SET square_invoice_id = ?3, square_invoice_url = ?4, payment = 'square_invoice',
