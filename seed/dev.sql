@@ -53,3 +53,29 @@ INSERT OR IGNORE INTO follow_ups (id, distributor_id, customer_id, order_id, kin
 
 INSERT OR IGNORE INTO club_rewards (id, distributor_id, customer_id, earned_on, expires_on, status) VALUES
   ('cr_claire', 'dist_mandy', 'cus_claire', '2026-12-04', '2027-02-04', 'not_notified');
+
+-- Sample catalog (piece 3).
+INSERT OR IGNORE INTO products (id, distributor_id, master_name, square_name, senegence_name, category, line, shade, sku, price_cents, days_to_reorder, counts_toward_club, is_mini) VALUES
+  ('prd_bella',    'dist_mandy', 'LipSense Bella',              'LipSense - Bella',          'LipSense Liquid Lip Color Bella',     'Lips',     'LipSense Liquid Lip Color', 'Bella',           'LS-BEL',  2500, 60, 1, 0),
+  ('prd_caramel',  'dist_mandy', 'LipSense Caramel Latte',      'LipSense - Caramel Latte',  'LipSense Liquid Lip Color Caramel Latte', 'Lips', 'LipSense Liquid Lip Color', 'Caramel Latte',   'LS-CAR',  2500, 60, 1, 0),
+  ('prd_plum',     'dist_mandy', 'LipSense Plum Pretty',        'LipSense - Plum Pretty',    'LipSense Liquid Lip Color Plum Pretty',   'Lips', 'LipSense Liquid Lip Color', 'Plum Pretty',     'LS-PLU',  2500, 60, 1, 0),
+  ('prd_gloss',    'dist_mandy', 'Glossy Gloss',                'LipSense Glossy Gloss',     'LipSense Glossy Gloss',               'Lips',     'LipSense Gloss',            'Glossy',          'LG-GLO',  2500, 45, 1, 0),
+  ('prd_matte',    'dist_mandy', 'Matte Gloss',                 'LipSense Matte Gloss',      'LipSense Matte Gloss',                'Lips',     'LipSense Gloss',            'Matte',           'LG-MAT',  2500, 45, 1, 0),
+  ('prd_minigloss','dist_mandy', 'Mini Glossy Gloss',           'Mini Glossy Gloss',         'LipSense Glossy Gloss Mini',          'Lips',     NULL,                        NULL,              'LG-MINI', 1200, NULL, 0, 1),
+  ('prd_moca',     'dist_mandy', 'ShadowSense Moca Java',       'ShadowSense - Moca Java',   'ShadowSense Moca Java',               'Eyes',     'ShadowSense',               'Moca Java',       'SS-MOC',  2600, 90, 1, 0),
+  ('prd_sandstone','dist_mandy', 'ShadowSense Sandstone Pearl', 'ShadowSense - Sandstone Pearl', 'ShadowSense Sandstone Pearl',     'Eyes',     'ShadowSense',               'Sandstone Pearl', 'SS-SAN',  2600, 90, 1, 0),
+  ('prd_lash',     'dist_mandy', 'LashExtend',                  'LashExtend',                'LashSense LashExtend',                'Eyes',     NULL,                        NULL,              'LX-01',   5000, 90, 1, 0),
+  ('prd_silk',     'dist_mandy', 'Silk Pore and Wrinkle Minimizer', 'Silk Minimizer',        'SeneDerm Silk Pore and Wrinkle Minimizer', 'Face', NULL,                     NULL,              'SD-SILK', 3500, 60, 1, 0),
+  ('prd_climate',  'dist_mandy', 'SeneDerm Climate Control',    'Climate Control',           'SeneDerm Climate Control',            'Skincare', NULL,                        NULL,              'SD-CC',   4000, 60, 1, 0),
+  ('prd_oops',     'dist_mandy', 'Ooops! Remover',              'Ooops Remover',             'LipSense Ooops! Remover',             'Tools',    NULL,                        NULL,              'LS-OOP',  1500, 75, 1, 0);
+
+UPDATE order_items SET product_id = 'prd_bella'     WHERE id = 'oi_c1a';
+UPDATE order_items SET product_id = 'prd_gloss'     WHERE id = 'oi_c1b';
+UPDATE order_items SET product_id = 'prd_moca'      WHERE id = 'oi_c2a';
+UPDATE order_items SET product_id = 'prd_sandstone' WHERE id = 'oi_r1a';
+UPDATE order_items SET product_id = 'prd_caramel'   WHERE id = 'oi_n1a';
+UPDATE orders SET delivery = 'shipped', payment = 'square_invoice' WHERE distributor_id = 'dist_mandy' AND delivery IS NULL;
+UPDATE orders SET number = (
+  SELECT n FROM (SELECT id, 1000 + ROW_NUMBER() OVER (PARTITION BY distributor_id ORDER BY sold_on, created_at, id) AS n FROM orders) x
+   WHERE x.id = orders.id)
+ WHERE number IS NULL;

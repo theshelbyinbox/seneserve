@@ -24,6 +24,10 @@ export class Scoped {
   run(sql: string, ...params: unknown[]) {
     return this.prepare(sql, ...params).run();
   }
+  /** Runs several scoped statements together: all of them save, or none do. */
+  batch(statements: D1PreparedStatement[]) {
+    return this.db.batch(statements);
+  }
 }
 
 export const newId = () => crypto.randomUUID();

@@ -4,6 +4,8 @@ import { whoIsThis } from "./auth";
 import { Scoped } from "./db";
 import { route, match } from "./router";
 import "./customers";
+import "./catalog";
+import "./orders";
 
 route("GET", "/api/me", async ({ db, member }) => {
   const d = await db.first<{ display_name: string; business_name: string | null; photo_url: string | null; timezone: string }>(

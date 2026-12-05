@@ -1,11 +1,432 @@
 <!--meta {"title": "New Order", "nav": "orders"} -->
-<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl">
-  <header class="flex flex-col gap-xs border-b border-outline-variant pb-lg">
-    <span class="font-label text-label-md text-primary">Orders</span>
-    <h1 class="font-display text-display-lg-mobile lg:text-display-lg">New Order</h1>
+<div x-data="newOrder()" x-init="init()" class="max-w-5xl">
+  <header class="px-lg lg:px-3xl pt-xl lg:pt-3xl pb-md flex flex-col gap-md border-b border-outline-variant">
+    <div class="flex items-center justify-between gap-md">
+      <button type="button" @click="back()" class="inline-flex items-center gap-xs hover:text-primary min-h-10">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+        <span class="font-label text-label-lg" x-text="step === 1 ? 'Cancel' : 'Back'"></span>
+      </button>
+      <span class="font-label text-label-md text-on-surface-variant" x-text="'Step ' + step + ' of 5'"></span>
+    </div>
+    <div class="flex flex-col gap-xs">
+      <h1 class="font-display text-display-lg-mobile lg:text-display-lg" x-text="titles[step - 1]"></h1>
+      <p x-show="customer && step > 1" class="text-body-md text-on-surface-variant" x-text="customer ? 'For ' + fullName(customer) : ''"></p>
+    </div>
+    <div class="grid grid-cols-5 gap-xs" aria-hidden="true">
+      <template x-for="n in 5" :key="n"><span class="h-1.5 rounded-full" :class="n <= step ? 'bg-primary' : 'bg-surface-container-high'"></span></template>
+    </div>
   </header>
-  <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-sm">
-    <h2 class="font-headline text-headline-md">Coming soon</h2>
-    <p class="text-body-md text-on-surface-variant">Build an order in five gentle steps. This screen arrives in piece 3.</p>
-  </section>
-</main>
+
+  <main class="px-lg py-xl lg:p-3xl flex flex-col gap-xl pb-[150px] lg:pb-[120px]">
+    <template x-if="error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" role="alert" x-text="error"></p></template>
+
+    <!-- Step 1: who -->
+    <section x-show="step === 1" class="flex flex-col gap-lg">
+      <div class="flex gap-sm">
+        <label class="relative flex items-center flex-1">
+          <span class="sr-only">Search customers</span>
+          <span class="material-symbols-outlined text-[18px] text-on-surface-variant absolute left-4 pointer-events-none" aria-hidden="true">search</span>
+          <input type="search" x-model="q" @input.debounce.250ms="loadCustomers()" placeholder="Search by name or phone..."
+                 class="w-full bg-surface-container-low border border-outline-variant rounded-full pl-11 pr-lg py-sm min-h-11 text-body-md placeholder:text-on-surface-variant focus:border-primary focus:ring-0">
+        </label>
+        <button type="button" @click="adding = !adding; $nextTick(() => adding && $refs.newName.focus())" class="bg-surface-container-low border border-outline-variant rounded-full px-lg min-h-11 inline-flex items-center gap-xs hover:border-primary shrink-0">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">person_add</span><span class="font-label text-label-md">New</span>
+        </button>
+      </div>
+      <form x-show="adding" x-cloak @submit.prevent="addCustomer()" class="bg-surface-container-low border border-outline-variant rounded-xl p-lg grid sm:grid-cols-[1fr_1fr_auto] gap-sm items-end">
+        <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Full name</span>
+          <input x-ref="newName" x-model="newCustomer.full_name" required type="text" placeholder="Claire Miller" class="field"></label>
+        <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Phone (optional)</span>
+          <input x-model="newCustomer.phone" type="tel" inputmode="tel" placeholder="(555) 014-8821" class="field"></label>
+        <button type="submit" :disabled="busy" class="bg-primary text-on-primary rounded-full px-lg py-sm min-h-11 font-label text-label-md">Add her</button>
+      </form>
+      <div class="grid lg:grid-cols-2 gap-md" role="radiogroup" aria-label="Customer">
+        <template x-for="(c, i) in customers" :key="c.id">
+          <button type="button" role="radio" :aria-checked="customer && customer.id === c.id" @click="pickCustomer(c)"
+                  :class="customer && customer.id === c.id ? 'border-primary ring-2 ring-primary/30 ' + tint(i).card : tint(i).card"
+                  class="border rounded-xl p-lg flex items-center gap-md text-left hover:border-primary">
+            <span :class="tint(i).avatar" class="w-11 h-11 rounded-full border border-outline-variant flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(c))"></span>
+            <span class="flex flex-col gap-xs min-w-0 flex-1">
+              <span class="font-title text-title-md truncate" x-text="fullName(c)"></span>
+              <span class="text-body-sm" :class="c.club_ready ? 'text-on-pink-container font-medium' : 'text-on-surface-variant'"
+                    x-text="c.club_ready ? '30% off reward ready' : Math.min(c.club_items, setup.club.needed) + ' of ' + setup.club.needed + ' toward 30% Club'"></span>
+            </span>
+            <span x-show="customer && customer.id === c.id" class="material-symbols-outlined icon-filled text-primary" aria-hidden="true">check_circle</span>
+          </button>
+        </template>
+      </div>
+      <p x-show="customersLoaded && !customers.length" class="text-body-md text-on-surface-variant">No one matches that. Tap New to add her.</p>
+    </section>
+
+    <!-- Step 2: products -->
+    <section x-show="step === 2" class="flex flex-col gap-lg">
+      <div class="flex gap-sm overflow-x-auto -mx-lg px-lg lg:mx-0 lg:px-0 pb-xs" role="group" aria-label="Category">
+        <template x-for="c in usedCategories()" :key="c">
+          <button type="button" @click="cat = c; groupKey = ''; productId = ''" :aria-pressed="cat === c"
+                  :class="cat === c ? 'bg-primary text-on-primary border-primary' : 'bg-surface-container-low border-outline-variant hover:border-primary'"
+                  class="border rounded-full px-lg py-sm whitespace-nowrap font-label text-label-md" x-text="c"></button>
+        </template>
+      </div>
+
+      <div x-show="setup.products.length" class="bg-surface-container-low border border-outline-variant rounded-xl p-lg lg:p-xl grid sm:grid-cols-2 lg:grid-cols-[2fr_1.5fr_90px_auto] gap-md items-end">
+        <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Product</span>
+          <select x-model="groupKey" @change="pickGroup()" class="field">
+            <option value="">Choose a product...</option>
+            <template x-for="g in groups()" :key="g.key"><option :value="g.key" x-text="g.label + ' · ' + g.price"></option></template>
+          </select></label>
+        <label class="flex flex-col gap-xs" :class="!shadeOptions().length && 'opacity-50'"><span class="font-label text-label-md">Shade</span>
+          <select x-model="productId" :disabled="!shadeOptions().length" class="field">
+            <option value="" x-text="shadeOptions().length ? 'Choose a shade...' : 'No shades'"></option>
+            <template x-for="p in shadeOptions()" :key="p.id"><option :value="p.id" x-text="p.shade || p.master_name"></option></template>
+          </select></label>
+        <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Qty</span>
+          <input x-model.number="qty" type="number" min="1" max="99" inputmode="numeric" class="field"></label>
+        <button type="button" @click="addLine()" :disabled="!productId" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 font-label text-label-md disabled:opacity-50 inline-flex items-center justify-center gap-xs">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>Add to Order</button>
+      </div>
+
+      <details class="group" :open="!setup.products.length">
+        <summary class="font-label text-label-md text-primary cursor-pointer list-none inline-flex items-center gap-xs min-h-9">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit_note</span>Add something that's not in your catalog</summary>
+        <form @submit.prevent="addCustom()" class="mt-sm bg-surface-container-low border border-outline-variant rounded-xl p-lg grid sm:grid-cols-[2fr_1fr_90px_auto] gap-md items-end">
+          <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Item</span>
+            <input x-model="custom.name" type="text" placeholder="Holiday lip trio" class="field"></label>
+          <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Price</span>
+            <span class="relative flex items-center"><span class="absolute left-4 text-on-surface-variant" aria-hidden="true">$</span>
+            <input x-model="custom.price" type="text" inputmode="decimal" placeholder="25.00" class="field pl-8"></span></label>
+          <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Qty</span>
+            <input x-model.number="custom.qty" type="number" min="1" max="99" class="field"></label>
+          <button type="submit" class="bg-surface-container-lowest border border-outline-variant rounded-full px-lg py-sm min-h-11 font-label text-label-md hover:border-primary">Add</button>
+        </form>
+      </details>
+
+      <div class="flex flex-col gap-sm">
+        <h2 class="font-headline text-headline-md">In this order</h2>
+        <template x-for="(l, i) in lines" :key="l.key">
+          <div :class="tint(i).card" class="border rounded-xl p-lg flex items-center gap-md">
+            <span class="flex flex-col gap-xs min-w-0 flex-1">
+              <span class="font-title text-title-md" x-text="l.name"></span>
+              <span class="font-label text-label-md rounded-full px-sm py-xs w-fit" :class="lineCounts(l) ? 'bg-teal-container text-on-teal-container' : 'bg-surface-container text-on-surface-variant'" x-text="lineNote(l)"></span>
+            </span>
+            <span class="flex items-center gap-xs shrink-0">
+              <button type="button" @click="l.quantity > 1 ? l.quantity-- : removeLine(i)" class="w-9 h-9 rounded-full border border-outline-variant bg-surface-container-lowest flex items-center justify-center" :aria-label="'One less ' + l.name">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true" x-text="l.quantity > 1 ? 'remove' : 'delete'"></span></button>
+              <span class="w-6 text-center font-title text-title-md tabular-nums" x-text="l.quantity"></span>
+              <button type="button" @click="l.quantity < 99 && l.quantity++" class="w-9 h-9 rounded-full border border-outline-variant bg-surface-container-lowest flex items-center justify-center" :aria-label="'One more ' + l.name">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span></button>
+            </span>
+            <span class="font-title text-title-md tabular-nums w-20 text-right shrink-0" x-text="money(l.unit_price_cents * l.quantity)"></span>
+          </div>
+        </template>
+        <p x-show="!lines.length" class="bg-surface-container-low border border-dashed border-outline-variant rounded-xl p-lg text-body-md text-on-surface-variant">Nothing added yet. Choose a product above.</p>
+        <p class="text-body-sm text-on-surface-variant text-pretty" x-text="'Every item counts toward the 30% Club except items discounted more than ' + setup.club.maxItemDiscountPct + '%, minis under ' + money(setup.club.miniUnderCents) + ', and free items.'"></p>
+      </div>
+    </section>
+
+    <!-- Step 3: extras -->
+    <section x-show="step === 3" class="grid lg:grid-cols-2 gap-xl items-start">
+      <div class="flex flex-col gap-xl">
+        <div class="bg-pink-container/65 border border-pink/25 rounded-xl p-xl flex flex-col gap-md">
+          <h2 class="font-headline text-headline-md">30% Club reward</h2>
+          <template x-if="reward">
+            <label class="flex items-start gap-md cursor-pointer">
+              <input type="checkbox" x-model="useReward" class="rounded text-pink w-5 h-5 mt-xs">
+              <span class="flex flex-col gap-xs">
+                <span class="font-title text-title-md" x-text="'Apply her ' + setup.club.pct + '% off'"></span>
+                <span class="text-body-sm text-on-surface-variant" x-text="'Saves ' + money(rewardSavings()) + ' · Expires ' + fmtDate(reward.expires_on, true)"></span>
+                <span class="text-body-sm text-on-surface-variant">Items bought with her reward don't count toward the next one.</span>
+              </span>
+            </label>
+          </template>
+          <p x-show="!reward" class="text-body-md text-on-surface-variant"
+             x-text="customer ? customer.first_name + ' doesn\'t have a reward ready right now. This order adds ' + loyaltyItems() + ' toward her next one.' : ''"></p>
+        </div>
+        <div class="bg-sky-container/65 border border-sky/25 rounded-xl p-xl flex flex-col gap-md">
+          <label for="promo" class="font-headline text-headline-md">Promo or event</label>
+          <input id="promo" x-model="promo" list="promo-list" type="text" placeholder="None" class="field">
+          <datalist id="promo-list">
+            <template x-for="p in promoOptions()" :key="p"><option :value="p"></option></template>
+          </datalist>
+          <p class="text-body-sm text-on-surface-variant">Optional, so you can see which parties and sales brought orders in.</p>
+        </div>
+      </div>
+      <fieldset class="bg-amber-container/65 border border-amber/25 rounded-xl p-xl flex flex-col gap-md">
+        <legend class="sr-only">Gift with purchase</legend>
+        <h2 class="font-headline text-headline-md" aria-hidden="true">Gift with purchase</h2>
+        <p class="text-body-sm text-on-surface-variant" x-text="'This order is ' + money(merchTotal()) + (suggestedTier() ? ', so the ' + money(suggestedTier().min_cents) + ' gift fits.' : '. Gifts start at ' + (setup.tiers[0] ? money(setup.tiers[0].min_cents) : '$50') + '.')"></p>
+        <label class="flex items-center gap-md bg-surface-container-lowest/70 border border-outline-variant rounded-lg p-md cursor-pointer" :class="giftTier === null && 'border-primary'">
+          <input type="radio" name="gift" :checked="giftTier === null" @change="giftTier = null" class="text-primary w-5 h-5">
+          <span class="text-body-md">No gift this time</span>
+        </label>
+        <template x-for="t in setup.tiers" :key="t.min_cents">
+          <label class="flex items-start gap-md bg-surface-container-lowest/70 border border-outline-variant rounded-lg p-md cursor-pointer" :class="giftTier === t.min_cents && 'border-primary'">
+            <input type="radio" name="gift" :checked="giftTier === t.min_cents" @change="giftTier = t.min_cents" class="text-primary w-5 h-5 mt-xs">
+            <span class="flex flex-col gap-xs flex-1">
+              <span class="flex items-center gap-sm"><span class="font-title text-title-md" x-text="money(t.min_cents) + ' tier'"></span>
+                <span x-show="suggestedTier() && suggestedTier().min_cents === t.min_cents" class="font-label text-label-md bg-amber-container text-on-amber-container rounded-full px-sm py-xs">Suggested</span></span>
+              <span class="text-body-sm text-on-surface-variant" x-text="t.gift"></span>
+            </span>
+          </label>
+        </template>
+      </fieldset>
+    </section>
+
+    <!-- Step 4: delivery and payment -->
+    <section x-show="step === 4" class="grid lg:grid-cols-2 gap-xl items-start">
+      <fieldset class="bg-teal-container/65 border border-teal/25 rounded-xl p-xl flex flex-col gap-md">
+        <legend class="sr-only">Delivery</legend>
+        <h2 class="font-headline text-headline-md" aria-hidden="true">How it gets to her</h2>
+        <template x-for="d in deliveries" :key="d.key">
+          <label class="flex items-center gap-md bg-surface-container-lowest/70 border border-outline-variant rounded-lg p-md cursor-pointer" :class="delivery === d.key && 'border-primary'">
+            <input type="radio" name="delivery" :value="d.key" x-model="delivery" class="text-primary w-5 h-5">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true" x-text="d.icon"></span>
+            <span class="text-body-md" x-text="d.label"></span>
+          </label>
+        </template>
+        <label x-show="delivery === 'shipped'" class="flex flex-col gap-xs pt-sm"><span class="font-label text-label-md">Postage she pays</span>
+          <span class="relative flex items-center"><span class="absolute left-4 text-on-surface-variant" aria-hidden="true">$</span>
+          <input x-model="shipping" type="text" inputmode="decimal" placeholder="0.00" class="field pl-8"></span></label>
+        <p x-show="delivery === 'shipped' && customer && !customer.shipping_address" class="text-body-sm text-on-surface-variant">Tip: add her shipping address on her card so it's handy when you ship.</p>
+      </fieldset>
+      <fieldset class="bg-sky-container/65 border border-sky/25 rounded-xl p-xl flex flex-col gap-md">
+        <legend class="sr-only">Payment</legend>
+        <h2 class="font-headline text-headline-md" aria-hidden="true">Payment</h2>
+        <label class="flex items-start gap-md bg-surface-container-lowest/70 border border-outline-variant rounded-lg p-md cursor-pointer" :class="payment === 'square_invoice' && 'border-primary'">
+          <input type="radio" name="payment" value="square_invoice" x-model="payment" class="text-primary w-5 h-5 mt-xs">
+          <span class="flex flex-col gap-xs"><span class="font-title text-title-md">Send Square Invoice</span>
+            <span class="text-body-sm text-on-surface-variant">Sends a pay link · Auto-marks Paid</span>
+            <span class="text-body-sm text-on-surface-variant">Until Square is connected, send the invoice from Square yourself and mark it paid here.</span></span>
+        </label>
+        <label class="flex items-start gap-md bg-surface-container-lowest/70 border border-outline-variant rounded-lg p-md cursor-pointer" :class="payment === 'already_paid' && 'border-primary'">
+          <input type="radio" name="payment" value="already_paid" x-model="payment" class="text-primary w-5 h-5 mt-xs">
+          <span class="flex flex-col gap-xs"><span class="font-title text-title-md">Already paid</span>
+            <span class="text-body-sm text-on-surface-variant">Cash, Venmo, or Square POS</span></span>
+        </label>
+      </fieldset>
+    </section>
+
+    <!-- Step 5: review -->
+    <section x-show="step === 5" class="grid lg:grid-cols-2 gap-xl items-start">
+      <div class="bg-pink-container/65 border border-pink/25 rounded-xl p-xl flex flex-col gap-md">
+        <div class="flex items-center justify-between gap-md">
+          <h2 class="font-headline text-headline-md">Summary</h2>
+          <span x-show="loyaltyItems()" class="font-label text-label-md bg-teal-container text-on-teal-container rounded-full px-md py-xs" x-text="'+' + loyaltyItems() + ' loyalty ' + (loyaltyItems() === 1 ? 'item' : 'items')"></span>
+        </div>
+        <div class="flex flex-col divide-y divide-outline-variant border-t border-outline-variant">
+          <template x-for="l in lines" :key="l.key">
+            <div class="py-sm flex justify-between gap-md text-body-md">
+              <span x-text="l.name + (l.quantity > 1 ? ' x' + l.quantity : '')"></span>
+              <span class="tabular-nums" x-text="money(l.unit_price_cents * l.quantity)"></span>
+            </div>
+          </template>
+        </div>
+        <dl class="flex flex-col gap-sm border-t border-outline-variant pt-md text-body-md">
+          <div x-show="useReward && reward" class="flex justify-between text-on-pink-container"><dt x-text="setup.club.pct + '% Club reward'"></dt><dd class="tabular-nums" x-text="'-' + money(rewardSavings())"></dd></div>
+          <div x-show="giftTier !== null" class="flex justify-between"><dt>Gift included</dt><dd x-text="giftTier !== null ? money(giftTier) + ' tier' : ''"></dd></div>
+          <div x-show="promo" class="flex justify-between"><dt>Promo</dt><dd x-text="promo"></dd></div>
+          <div class="flex justify-between"><dt x-text="deliveries.find(d => d.key === delivery).label"></dt><dd class="tabular-nums" x-text="delivery === 'shipped' ? money(shippingCents()) : '-'"></dd></div>
+          <div class="flex justify-between font-title text-title-lg pt-sm border-t border-outline-variant"><dt>Total</dt><dd class="tabular-nums" x-text="money(total())"></dd></div>
+        </dl>
+      </div>
+      <div class="flex flex-col gap-xl">
+        <div class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-md">
+          <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Order date</span>
+            <input x-model="soldOn" type="date" :max="setup.today" class="field"></label>
+          <p class="text-body-sm text-on-surface-variant">Follow-ups count from this date. Change it if you're entering an older order.</p>
+          <label x-show="payment === 'square_invoice'" class="flex items-center gap-md cursor-pointer pt-sm">
+            <input type="checkbox" x-model="markInvoiced" class="rounded text-primary w-5 h-5">
+            <span class="text-body-md">Mark as invoiced in Square</span>
+          </label>
+          <label class="flex flex-col gap-xs pt-sm"><span class="font-label text-label-md">Notes (optional)</span>
+            <textarea x-model="notes" rows="2" placeholder="Gift wrap, add a sample of Climate Control" class="field"></textarea></label>
+        </div>
+        <p class="text-body-sm text-on-surface-variant text-pretty" x-text="'Saving sets up her check-ins at ' + followUpWords() + ', plus a reminder when her products may be running low.'"></p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <div class="fixed inset-x-0 bottom-[76px] lg:bottom-0 lg:left-64 z-10 bg-surface-container-lowest/95 backdrop-blur border-t border-outline-variant">
+    <div class="max-w-5xl px-lg lg:px-3xl py-md flex items-center justify-between gap-md">
+      <span class="flex flex-col">
+        <span class="font-label text-label-md text-on-surface-variant" x-text="lines.length ? itemCount() + (itemCount() === 1 ? ' item' : ' items') : (customer ? fullName(customer) : 'Choose a customer')"></span>
+        <span x-show="lines.length" class="font-title text-title-lg tabular-nums" x-text="money(total())"></span>
+      </span>
+      <button type="button" @click="next()" :disabled="busy || !canContinue()"
+              class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-12 inline-flex items-center gap-xs disabled:opacity-50">
+        <span class="font-label text-label-lg" x-text="step === 5 ? (busy ? 'Saving...' : 'Save Order') : (step === 1 && customer ? 'Continue with ' + customer.first_name : 'Continue')"></span>
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true" x-text="step === 5 ? 'check' : 'arrow_forward'"></span>
+      </button>
+    </div>
+  </div>
+</div>
+<script>
+  function newOrder() {
+    return {
+      step: 1, busy: false, error: "",
+      titles: ["Who is it for?", "What is she getting?", "Little extras", "Delivery and payment", "Review and save"],
+      setup: { products: [], tiers: [], categories: [], promos: [], today: "", club: { needed: 10, pct: 30, maxItemDiscountPct: 10, miniUnderCents: 1500 } },
+      // step 1
+      q: "", customers: [], customersLoaded: false, customer: null, reward: null, adding: false, newCustomer: { full_name: "", phone: "" },
+      // step 2
+      cat: "", groupKey: "", productId: "", qty: 1, lines: [], custom: { name: "", price: "", qty: 1 }, seq: 0,
+      // step 3
+      useReward: false, giftTier: null, giftTouched: false, promo: "",
+      // step 4
+      delivery: "shipped", shipping: "", payment: "square_invoice",
+      deliveries: [{ key: "shipped", label: "Shipped", icon: "local_shipping" }, { key: "local", label: "Local delivery", icon: "directions_car" }, { key: "pickup", label: "Pickup", icon: "storefront" }],
+      // step 5
+      soldOn: "", markInvoiced: false, notes: "",
+
+      async init() {
+        try {
+          this.setup = await api("/order-setup");
+          this.soldOn = this.setup.today;
+          this.cat = this.usedCategories()[0] || "";
+        } catch (e) { this.error = e.message; }
+        await this.loadCustomers();
+        const preset = query("customer");
+        if (preset) {
+          const c = this.customers.find((x) => x.id === preset);
+          if (c) { await this.pickCustomer(c); this.step = 2; }
+        }
+        window.addEventListener("beforeunload", (e) => { if (this.lines.length && !this.saved) e.preventDefault(); });
+      },
+      async loadCustomers() {
+        try { this.customers = (await api(`/customers?q=${encodeURIComponent(this.q)}`)).customers; }
+        catch (e) { this.error = e.message; }
+        this.customersLoaded = true;
+      },
+      async pickCustomer(c) {
+        this.customer = c; this.reward = null; this.useReward = false;
+        try {
+          const d = await api(`/customers/${c.id}`);
+          this.customer = { ...c, ...d.customer };
+          this.reward = d.reward;
+          this.useReward = !!d.reward;
+        } catch (e) { toast(e.message); }
+      },
+      async addCustomer() {
+        this.busy = true;
+        try {
+          const { id } = await api("/customers", { method: "POST", body: this.newCustomer });
+          const [first, ...rest] = this.newCustomer.full_name.trim().split(/\s+/);
+          const c = { id, first_name: first, last_name: rest.join(" ") || null, club_items: 0, club_ready: 0 };
+          this.customers.unshift(c);
+          this.adding = false; this.newCustomer = { full_name: "", phone: "" };
+          await this.pickCustomer(c);
+          toast(`${first} is added.`);
+        } catch (e) { toast(e.message); }
+        this.busy = false;
+      },
+
+      usedCategories() {
+        const have = new Set(this.setup.products.map((p) => p.category || "Other"));
+        return this.setup.categories.filter((c) => have.has(c));
+      },
+      groups() {
+        const map = new Map();
+        for (const p of this.setup.products.filter((p) => (p.category || "Other") === this.cat)) {
+          const key = p.line || p.master_name;
+          if (!map.has(key)) map.set(key, { key, label: key, products: [] });
+          map.get(key).products.push(p);
+        }
+        return [...map.values()].map((g) => {
+          const prices = [...new Set(g.products.map((p) => p.price_cents))];
+          return { ...g, price: prices.length === 1 ? money(prices[0]) : `${money(Math.min(...prices))} and up` };
+        });
+      },
+      currentGroup() { return this.groups().find((g) => g.key === this.groupKey); },
+      shadeOptions() {
+        const g = this.currentGroup();
+        return g && (g.products.length > 1 || g.products[0].shade) ? g.products : [];
+      },
+      pickGroup() {
+        const g = this.currentGroup();
+        this.productId = g && g.products.length === 1 ? g.products[0].id : "";
+      },
+      addLine() {
+        const p = this.setup.products.find((x) => x.id === this.productId);
+        if (!p) return;
+        const qty = Math.max(1, Math.min(99, Math.round(this.qty) || 1));
+        const existing = this.lines.find((l) => l.product_id === p.id);
+        if (existing) existing.quantity = Math.min(99, existing.quantity + qty);
+        else this.lines.push({ key: ++this.seq, product_id: p.id, name: p.master_name, quantity: qty, unit_price_cents: p.price_cents,
+                               counts: !!p.counts_toward_club, mini: !!p.is_mini });
+        this.qty = 1;
+        if (this.shadeOptions().length > 1) this.productId = ""; else { this.groupKey = ""; this.productId = ""; }
+      },
+      addCustom() {
+        const name = this.custom.name.trim();
+        if (!name) { toast("What's the item called?"); return; }
+        this.lines.push({ key: ++this.seq, product_id: null, name, quantity: Math.max(1, Math.round(this.custom.qty) || 1),
+                          unit_price_cents: toCents(this.custom.price), counts: true, mini: false });
+        this.custom = { name: "", price: "", qty: 1 };
+      },
+      removeLine(i) { this.lines.splice(i, 1); },
+      lineReason(l) {
+        if (l.unit_price_cents <= 0) return "Free · Doesn't count";
+        if (l.mini || l.unit_price_cents < this.setup.club.miniUnderCents) return `Mini under ${money(this.setup.club.miniUnderCents)} · Doesn't count`;
+        if (!l.counts) return "Doesn't count toward 30%";
+        if (this.useReward && this.reward && this.setup.club.pct > this.setup.club.maxItemDiscountPct) return `${this.setup.club.pct}% off · Doesn't count`;
+        return "";
+      },
+      lineCounts(l) { return !this.lineReason(l); },
+      lineNote(l) { return this.lineReason(l) || "Counts toward 30%"; },
+      loyaltyItems() { return this.lines.reduce((t, l) => t + (this.lineCounts(l) ? l.quantity : 0), 0); },
+      itemCount() { return this.lines.reduce((t, l) => t + l.quantity, 0); },
+      subtotal() { return this.lines.reduce((t, l) => t + l.unit_price_cents * l.quantity, 0); },
+      rewardSavings() { return this.lines.reduce((t, l) => t + Math.round((l.unit_price_cents * l.quantity * this.setup.club.pct) / 100), 0); },
+      merchTotal() { return this.subtotal() - (this.useReward && this.reward ? this.rewardSavings() : 0); },
+      shippingCents() { return this.delivery === "shipped" ? toCents(this.shipping) : 0; },
+      total() { return this.merchTotal() + this.shippingCents(); },
+      suggestedTier() {
+        let best = null;
+        for (const t of this.setup.tiers) if (this.merchTotal() >= t.min_cents) best = t;
+        return best;
+      },
+      promoOptions() {
+        return [...new Set([...this.setup.promos, "Facebook party", "Facebook live", "Holiday special", "Launch party", "Pop-up event"])];
+      },
+      followUpWords() {
+        const words = (d) => d % 30 === 0 || d >= 90 ? plural(Math.round(d / 30), "month") : d % 7 === 0 ? plural(d / 7, "week") : plural(d, "day");
+        const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+        const list = (this.setup.followUpDays || [4, 28, 120]).map(words);
+        return `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
+      },
+
+      canContinue() {
+        if (this.step === 1) return !!this.customer;
+        if (this.step === 2) return this.lines.length > 0;
+        return true;
+      },
+      next() {
+        this.error = "";
+        if (this.step === 2 && !this.giftTouched) {
+          const t = this.suggestedTier(); this.giftTier = t ? t.min_cents : null; this.giftTouched = true;
+        }
+        if (this.step < 5) { this.step++; window.scrollTo({ top: 0 }); return; }
+        this.save();
+      },
+      back() {
+        if (this.step === 1) { history.length > 1 ? history.back() : (location.href = "/orders"); return; }
+        this.step--; window.scrollTo({ top: 0 });
+      },
+      async save() {
+        this.busy = true;
+        try {
+          const r = await api("/orders", { method: "POST", body: {
+            customer_id: this.customer.id, sold_on: this.soldOn,
+            items: this.lines.map((l) => ({ product_id: l.product_id, name: l.name, quantity: l.quantity, unit_price_cents: l.unit_price_cents })),
+            use_reward: this.useReward && !!this.reward, gift_tier_cents: this.giftTier, promo: this.promo,
+            delivery: this.delivery, shipping_cents: this.shippingCents(), payment: this.payment,
+            mark_invoiced: this.markInvoiced, notes: this.notes,
+          } });
+          this.saved = true;
+          flash(r.earned ? `Order saved. ${this.customer.first_name} just earned her 30% off!` : "Order saved. Her follow-ups are set.");
+          location.href = `/order?id=${r.id}`;
+        } catch (e) { this.error = e.message; window.scrollTo({ top: 0 }); this.busy = false; }
+      },
+    };
+  }
+</script>

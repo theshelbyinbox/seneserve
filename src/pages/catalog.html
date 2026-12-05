@@ -1,11 +1,211 @@
 <!--meta {"title": "Product Catalog", "nav": "catalog"} -->
-<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl">
-  <header class="flex flex-col gap-xs border-b border-outline-variant pb-lg">
-    <span class="font-label text-label-md text-primary">More · Catalog</span>
-    <h1 class="font-display text-display-lg-mobile lg:text-display-lg">Product Catalog</h1>
+<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl" x-data="catalogPage()" x-init="load()">
+  <header class="flex flex-col lg:flex-row lg:items-end justify-between gap-lg pb-lg border-b border-outline-variant">
+    <div class="flex items-start justify-between gap-md">
+      <div>
+        <h1 class="font-display text-display-lg-mobile lg:text-display-lg">Product Catalog</h1>
+        <p class="text-body-md text-on-surface-variant" x-show="loaded" x-text="total === 1 ? '1 product' : total + ' products'"></p>
+      </div>
+      <button type="button" @click="openNew()" class="lg:hidden bg-primary text-on-primary rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs shrink-0">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span><span class="font-label text-label-md">Product</span>
+      </button>
+    </div>
+    <div class="flex items-center gap-md">
+      <label class="relative flex items-center w-full lg:w-80">
+        <span class="sr-only">Search products</span>
+        <span class="material-symbols-outlined text-[18px] text-on-surface-variant absolute left-4 pointer-events-none" aria-hidden="true">search</span>
+        <input type="search" x-model="q" @input.debounce.250ms="load()" placeholder="Search by name or SKU..."
+               class="w-full bg-surface-container-low border border-outline-variant rounded-full pl-11 pr-lg py-sm text-body-md placeholder:text-on-surface-variant focus:border-primary focus:ring-0">
+      </label>
+      <button type="button" @click="openNew()" class="hidden lg:inline-flex bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 items-center gap-xs shrink-0 hover:opacity-90">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span><span class="font-label text-label-md">Add Product</span>
+      </button>
+    </div>
   </header>
-  <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-sm">
-    <h2 class="font-headline text-headline-md">Coming soon</h2>
-    <p class="text-body-md text-on-surface-variant">Each product with its Square and SeneGence names. This screen arrives in piece 3.</p>
+
+  <!-- Import from CSV -->
+  <section class="bg-sky-container/65 border border-sky/25 rounded-xl p-xl flex flex-col lg:flex-row lg:items-center justify-between gap-lg">
+    <div class="flex items-start gap-md">
+      <span class="w-11 h-11 rounded-full bg-sky-container text-on-sky-container flex items-center justify-center shrink-0">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">upload_file</span>
+      </span>
+      <div class="flex flex-col gap-xs">
+        <h2 class="font-title text-title-lg">Import from CSV</h2>
+        <p class="text-body-sm text-on-surface-variant text-pretty">Columns: Item Name, Category, SKU, Price, Sub Category. Square's item export works as is. Products you already have are updated, not doubled.</p>
+        <p x-show="importMsg" x-text="importMsg" class="text-body-sm text-on-sky-container font-medium" role="status"></p>
+      </div>
+    </div>
+    <label class="bg-surface-container-lowest border border-outline-variant rounded-full px-xl py-sm min-h-11 inline-flex items-center justify-center gap-xs cursor-pointer hover:border-primary shrink-0"
+           :class="importing && 'opacity-60 pointer-events-none'">
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">attach_file</span>
+      <span class="font-label text-label-md" x-text="importing ? 'Importing...' : 'Choose file'"></span>
+      <input type="file" accept=".csv,text/csv" class="sr-only" @change="importFile($event)">
+    </label>
   </section>
+
+  <div class="flex gap-sm overflow-x-auto -mx-lg px-lg lg:mx-0 lg:px-0 lg:flex-wrap pb-xs" role="group" aria-label="Filter by category">
+    <template x-for="c in ['All', ...categories]" :key="c">
+      <button type="button" @click="category = c; load()" :aria-pressed="category === c"
+              :class="category === c ? 'bg-primary text-on-primary border-primary' : 'bg-surface-container-low border-outline-variant hover:border-primary'"
+              class="border rounded-full px-lg py-sm whitespace-nowrap font-label text-label-md" x-text="c"></button>
+    </template>
+  </div>
+
+  <template x-if="error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" x-text="error"></p></template>
+
+  <section aria-label="Products" class="grid lg:grid-cols-2 gap-md items-stretch">
+    <template x-for="(p, i) in products" :key="p.id">
+      <article :class="tint(i).card" class="border rounded-xl p-lg lg:p-xl flex flex-col gap-md">
+        <div class="flex items-start justify-between gap-md">
+          <button type="button" @click="openEdit(p)" class="text-left flex flex-col gap-xs min-w-0 hover:opacity-80">
+            <span class="font-title text-title-md text-pretty" x-text="p.master_name"></span>
+            <span class="text-body-sm text-on-surface-variant" x-text="p.days_to_reorder ? 'Reorder about every ' + p.days_to_reorder + ' days' : 'No run-out reminder'"></span>
+          </button>
+          <span class="font-title text-title-md tabular-nums shrink-0" x-text="money(p.price_cents)"></span>
+        </div>
+        <dl class="grid grid-cols-3 gap-sm text-body-sm border-t border-outline-variant pt-md">
+          <div class="flex flex-col min-w-0"><dt class="font-label text-label-md text-on-surface-variant">Square name</dt><dd class="truncate" x-text="p.square_name || '-'"></dd></div>
+          <div class="flex flex-col min-w-0"><dt class="font-label text-label-md text-on-surface-variant">SKU</dt><dd class="truncate font-mono text-[13px]" x-text="p.sku || '-'"></dd></div>
+          <div class="flex flex-col min-w-0"><dt class="font-label text-label-md text-on-surface-variant">Category</dt><dd class="truncate" x-text="p.category || 'Other'"></dd></div>
+        </dl>
+        <label class="flex items-center justify-between gap-md cursor-pointer">
+          <span class="font-label text-label-md">Counts toward 30% Club</span>
+          <span class="relative inline-flex">
+            <input type="checkbox" class="peer sr-only" :checked="!!p.counts_toward_club" @change="toggleClub(p, $event.target.checked)">
+            <span class="w-11 h-6 rounded-full bg-surface-container-high peer-checked:bg-teal transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-primary"></span>
+            <span class="absolute left-0.5 top-0.5 w-5 h-5 rounded-full bg-surface-container-lowest shadow transition-transform peer-checked:translate-x-5"></span>
+          </span>
+        </label>
+      </article>
+    </template>
+  </section>
+
+  <template x-if="loaded && !products.length && !error">
+    <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-sm items-start">
+      <h2 class="font-headline text-headline-md" x-text="q || category !== 'All' ? 'Nothing matches that yet' : 'Your catalog starts here'"></h2>
+      <p class="text-body-md text-on-surface-variant" x-text="q || category !== 'All' ? 'Try another search or category.' : 'Import your Square items, or add products one at a time.'"></p>
+    </section>
+  </template>
+
+  <!-- Add or edit a product -->
+  <div x-show="editing" x-cloak class="fixed inset-0 z-30 bg-primary/30 flex items-end lg:items-center justify-center" @keydown.escape.window="editing = null" @click.self="editing = null">
+    <form x-show="editing" @submit.prevent="save()" class="bg-surface-container-lowest w-full lg:max-w-[560px] max-h-[92vh] overflow-y-auto rounded-t-xl lg:rounded-xl p-xl flex flex-col gap-lg" role="dialog" aria-modal="true" aria-labelledby="product-title">
+      <template x-if="editing">
+        <div class="flex flex-col gap-lg">
+          <div class="flex items-center justify-between gap-md">
+            <h2 id="product-title" class="font-headline text-headline-md" x-text="editing.id ? 'Edit product' : 'Add product'"></h2>
+            <button type="button" @click="editing = null" class="w-10 h-10 rounded-full hover:bg-surface-container flex items-center justify-center" aria-label="Close">
+              <span class="material-symbols-outlined" aria-hidden="true">close</span>
+            </button>
+          </div>
+          <p x-show="formError" x-text="formError" class="bg-pink-container text-on-pink-container rounded-xl p-md text-body-sm" role="alert"></p>
+          <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Name you use</span>
+            <input x-ref="pname" x-model="editing.master_name" required type="text" placeholder="LipSense Bella" class="field"></label>
+          <div class="grid sm:grid-cols-2 gap-md">
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Price</span>
+              <span class="relative flex items-center"><span class="absolute left-4 text-on-surface-variant" aria-hidden="true">$</span>
+              <input x-model="editing.price" type="text" inputmode="decimal" placeholder="25.00" class="field pl-8"></span></label>
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Days to reorder</span>
+              <input x-model="editing.days_to_reorder" type="number" min="1" max="730" inputmode="numeric" placeholder="60" class="field"></label>
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Category</span>
+              <select x-model="editing.category" class="field"><option value="">Choose...</option>
+                <template x-for="c in categories" :key="c"><option :value="c" x-text="c" :selected="editing.category === c"></option></template></select></label>
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">SKU</span>
+              <input x-model="editing.sku" type="text" placeholder="LS-BEL" class="field font-mono"></label>
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Product line</span>
+              <input x-model="editing.line" type="text" placeholder="LipSense Liquid Lip Color" class="field"></label>
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Shade</span>
+              <input x-model="editing.shade" type="text" placeholder="Bella" class="field"></label>
+          </div>
+          <p class="text-body-sm text-on-surface-variant -mt-sm">Products in the same line show up together in New Order, with a shade picker.</p>
+          <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Square name</span>
+            <input x-model="editing.square_name" type="text" placeholder="LipSense - Bella" class="field"></label>
+          <label class="flex flex-col gap-xs"><span class="font-label text-label-md">SeneGence name</span>
+            <input x-model="editing.senegence_name" type="text" placeholder="LipSense Liquid Lip Color Bella" class="field"></label>
+          <label class="flex items-center gap-md"><input type="checkbox" x-model="editing.counts_toward_club" class="rounded text-teal w-5 h-5">
+            <span class="text-body-md">Counts toward the 30% Club</span></label>
+          <label class="flex items-center gap-md"><input type="checkbox" x-model="editing.is_mini" class="rounded text-teal w-5 h-5">
+            <span class="text-body-md">This is a mini (minis never count toward the 30% Club)</span></label>
+          <label x-show="editing.id" class="flex items-center gap-md"><input type="checkbox" x-model="editing.hidden" class="rounded text-teal w-5 h-5">
+            <span class="text-body-md">Hide from New Order (no longer sold)</span></label>
+          <div class="flex gap-sm justify-end pt-sm">
+            <button type="button" @click="editing = null" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md">Cancel</button>
+            <button type="submit" :disabled="busy" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 font-label text-label-md">Save product</button>
+          </div>
+        </div>
+      </template>
+    </form>
+  </div>
 </main>
+<script>
+  function catalogPage() {
+    return {
+      q: "", category: "All", categories: [], products: [], total: 0, loaded: false, error: "",
+      editing: null, formError: "", busy: false, importing: false, importMsg: "",
+      async load() {
+        try {
+          const d = await api(`/products?q=${encodeURIComponent(this.q)}&category=${encodeURIComponent(this.category)}`);
+          Object.assign(this, { products: d.products, total: d.total, categories: d.categories, error: "" });
+        } catch (e) { this.error = e.message; }
+        this.loaded = true;
+      },
+      openNew() {
+        this.formError = "";
+        this.editing = { master_name: "", price: "", days_to_reorder: "", category: this.category !== "All" ? this.category : "",
+                         sku: "", line: "", shade: "", square_name: "", senegence_name: "", counts_toward_club: true, is_mini: false, hidden: false };
+        this.$nextTick(() => this.$refs.pname && this.$refs.pname.focus());
+      },
+      openEdit(p) {
+        this.formError = "";
+        this.editing = { ...p, price: toDollars(p.price_cents), days_to_reorder: p.days_to_reorder ?? "",
+                         counts_toward_club: !!p.counts_toward_club, is_mini: !!p.is_mini, hidden: !p.active };
+      },
+      async save() {
+        const e = this.editing;
+        this.busy = true;
+        const body = { ...e, price_cents: toCents(e.price), days_to_reorder: e.days_to_reorder === "" ? null : e.days_to_reorder, active: !e.hidden };
+        try {
+          await api(e.id ? `/products/${e.id}` : "/products", { method: e.id ? "PUT" : "POST", body });
+          this.editing = null;
+          toast(e.id ? "Product saved." : "Product added.");
+          await this.load();
+        } catch (err) { this.formError = err.message; }
+        this.busy = false;
+      },
+      async toggleClub(p, counts) {
+        try { await api(`/products/${p.id}/club`, { method: "POST", body: { counts } }); p.counts_toward_club = counts ? 1 : 0; }
+        catch (e) { toast(e.message); await this.load(); }
+      },
+      async importFile(ev) {
+        const file = ev.target.files[0];
+        ev.target.value = "";
+        if (!file) return;
+        this.importing = true; this.importMsg = "";
+        try {
+          const rows = parseCsv(await file.text());
+          const head = (rows.shift() || []).map((h) => h.trim().toLowerCase());
+          const col = (...names) => head.findIndex((h) => names.includes(h));
+          const idx = { name: col("item name", "name", "item"), category: col("category"), sku: col("sku"),
+                        price: col("price"), sub_category: col("sub category", "subcategory"), variation: col("variation name", "variation") };
+          if (idx.name < 0) throw new Error("We couldn't find an Item Name column in that file.");
+          const items = rows.map((r) => {
+            const row = Object.fromEntries(Object.entries(idx).map(([k, i]) => [k, i >= 0 ? (r[i] || "").trim() : ""]));
+            // Square puts shades in Variation Name; "Regular" means there's only one.
+            if (row.variation && row.variation.toLowerCase() !== "regular") {
+              Object.assign(row, { line: row.name, shade: row.variation, name: `${row.name} ${row.variation}` });
+            }
+            return row;
+          });
+          let added = 0, updated = 0;
+          for (let i = 0; i < items.length; i += 300) {
+            const res = await api("/products/import", { method: "POST", body: { rows: items.slice(i, i + 300) } });
+            added += res.added; updated += res.updated;
+          }
+          this.importMsg = `All set: ${added} added and ${updated} updated.`;
+          await this.load();
+        } catch (e) { this.importMsg = e.message; }
+        this.importing = false;
+      },
+    };
+  }
+</script>
