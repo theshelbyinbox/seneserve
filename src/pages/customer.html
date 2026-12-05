@@ -1,11 +1,209 @@
-<!--meta {"title": "Customer Card", "nav": "customers"} -->
-<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl">
-  <header class="flex flex-col gap-xs border-b border-outline-variant pb-lg">
-    <span class="font-label text-label-md text-primary">Customers</span>
-    <h1 class="font-display text-display-lg-mobile lg:text-display-lg">Customer Card</h1>
+<!--meta {"title": "Customer", "nav": "customers"} -->
+<div x-data="customerCard()" x-init="load()">
+  <header class="px-lg lg:px-3xl pt-xl lg:pt-3xl pb-md flex items-center justify-between gap-md border-b border-outline-variant max-w-5xl">
+    <a href="/customers" class="inline-flex items-center gap-xs hover:text-primary min-h-10">
+      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+      <span class="font-label text-label-lg">Customers</span>
+    </a>
+    <a x-show="c" :href="'/customer-edit?id=' + id" class="bg-surface-container-low border border-outline-variant rounded-full px-lg py-xs min-h-9 inline-flex items-center hover:border-primary">
+      <span class="font-label text-label-md">Edit</span>
+    </a>
   </header>
-  <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-sm">
-    <h2 class="font-headline text-headline-md">Coming soon</h2>
-    <p class="text-body-md text-on-surface-variant">One customer's favorites, orders, samples and follow-ups. This screen arrives in piece 2.</p>
-  </section>
-</main>
+
+  <template x-if="error">
+    <p class="m-lg lg:mx-3xl bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md max-w-5xl" x-text="error"></p>
+  </template>
+
+  <template x-if="c">
+    <main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl">
+      <!-- Profile -->
+      <section class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-lg">
+        <div class="flex items-center gap-lg">
+          <span :class="tint(c.id).avatar" class="w-16 h-16 rounded-full border border-primary/30 flex items-center justify-center font-display text-headline-lg shrink-0" x-text="initials(fullName(c))"></span>
+          <div class="flex flex-col gap-xs">
+            <h1 class="font-display text-display-lg-mobile lg:text-display-lg" x-text="fullName(c)"></h1>
+            <p class="text-body-sm text-on-surface-variant" x-text="[c.birthday ? 'Birthday ' + fmtBirthday(c.birthday) : '', c.customer_since ? 'Customer since ' + fmtMonthYear(c.customer_since) : ''].filter(Boolean).join(' · ')"></p>
+            <p x-show="c.archived_at" class="text-body-sm text-on-pink-container">Archived. She's hidden from your lists.</p>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 lg:flex gap-sm">
+          <a x-show="c.phone" :href="'sms:' + (c.phone || '').replace(/[^\d+]/g, '')" class="bg-teal-container text-on-teal-container rounded-full px-lg py-sm min-h-11 inline-flex items-center justify-center gap-sm hover:opacity-90">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">sms</span><span class="font-label text-label-lg">Text</span>
+          </a>
+          <a x-show="c.phone" :href="'tel:' + (c.phone || '').replace(/[^\d+]/g, '')" class="bg-teal-container text-on-teal-container rounded-full px-lg py-sm min-h-11 inline-flex items-center justify-center gap-sm hover:opacity-90">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">call</span><span class="font-label text-label-lg">Call</span>
+          </a>
+          <a x-show="messengerLink()" :href="messengerLink()" target="_blank" rel="noopener" class="bg-sky-container text-on-sky-container rounded-full px-lg py-sm min-h-11 inline-flex items-center justify-center gap-sm hover:opacity-90">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chat</span><span class="font-label text-label-lg">Messenger</span>
+          </a>
+          <a x-show="c.email" :href="'mailto:' + c.email" class="bg-sky-container text-on-sky-container rounded-full px-lg py-sm min-h-11 inline-flex items-center justify-center gap-sm hover:opacity-90">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">mail</span><span class="font-label text-label-lg">Email</span>
+          </a>
+        </div>
+      </section>
+
+      <div class="grid lg:grid-cols-2 gap-xl items-start">
+        <div class="flex flex-col gap-xl">
+          <!-- 30% Club -->
+          <section class="bg-sky-container/65 border border-sky/25 rounded-xl p-xl flex flex-col gap-md">
+            <div class="flex items-center justify-between gap-md">
+              <h2 class="font-title text-title-lg">30% Club progress</h2>
+              <span x-show="reward" class="font-label text-label-md bg-pink-container text-on-pink-container rounded-full px-md py-xs"
+                    x-text="reward && reward.status === 'notified' ? 'Notified' : 'Not Notified'"></span>
+            </div>
+            <div class="flex items-baseline justify-between gap-md">
+              <span class="font-headline text-headline-md tabular-nums" x-text="reward ? 'Earned!' : Math.min(c.club_items, clubNeeded) + ' of ' + clubNeeded + ' items'"></span>
+              <span x-show="reward" class="text-body-sm text-on-surface-variant" x-text="reward ? 'Expires ' + fmtDate(reward.expires_on, true) : ''"></span>
+            </div>
+            <div class="w-full h-2.5 bg-surface-container rounded-full overflow-hidden" role="progressbar" :aria-valuenow="reward ? clubNeeded : c.club_items" aria-valuemin="0" :aria-valuemax="clubNeeded">
+              <div class="h-full bg-sky rounded-full transition-[width] duration-[250ms] ease-progress-fill" :style="'width:' + (reward ? 100 : Math.min(100, c.club_items / clubNeeded * 100)) + '%'"></div>
+            </div>
+            <p class="text-body-sm text-on-surface-variant"
+               x-text="reward ? 'She earned 30% off on ' + fmtDate(reward.earned_on) + '. Two full months to use it.' : (clubNeeded - c.club_items) + ' more qualifying items until she earns 30% off.'"></p>
+          </section>
+
+          <!-- What she loves -->
+          <section class="bg-teal-container/65 border border-teal/25 rounded-xl p-xl flex flex-col gap-md">
+            <h2 class="font-headline text-headline-md">What she loves</h2>
+            <dl class="flex flex-col gap-md border-t border-outline-variant pt-md">
+              <template x-for="row in loves()" :key="row[0]">
+                <div class="flex flex-col gap-xs">
+                  <dt class="font-label text-label-md text-on-surface-variant" x-text="row[0]"></dt>
+                  <dd class="text-body-md text-pretty whitespace-pre-line" x-text="row[1]"></dd>
+                </div>
+              </template>
+              <p x-show="!loves().length" class="text-body-sm text-on-surface-variant">Nothing noted yet. Add her favorite shades and little touches with Edit.</p>
+            </dl>
+          </section>
+
+          <!-- Actions -->
+          <section class="grid grid-cols-2 gap-sm">
+            <a :href="'/new-order?customer=' + id" class="bg-primary text-on-primary rounded-full px-md py-md min-h-12 inline-flex items-center justify-center text-center">
+              <span class="font-label text-label-md">New Order for Her</span>
+            </a>
+            <button type="button" @click="noteOpen = true; $nextTick(() => $refs.note.focus())" class="bg-surface-container-low border border-outline-variant rounded-full px-md py-md min-h-12 inline-flex items-center justify-center hover:border-primary">
+              <span class="font-label text-label-md">Log a Follow-Up</span>
+            </button>
+          </section>
+          <form x-show="noteOpen" x-cloak @submit.prevent="saveNote()" class="bg-surface-container-low border border-outline-variant rounded-xl p-lg flex flex-col gap-sm">
+            <label class="flex flex-col gap-xs">
+              <span class="font-label text-label-md">How did it go?</span>
+              <textarea x-ref="note" x-model="note" rows="2" placeholder="Checked in on Moca Java, she wears it daily" class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-lg py-md text-body-md focus:border-primary focus:ring-0"></textarea>
+            </label>
+            <div class="flex gap-sm justify-end">
+              <button type="button" @click="noteOpen = false" class="rounded-full px-lg py-sm font-label text-label-md">Cancel</button>
+              <button type="submit" :disabled="busy" class="bg-primary text-on-primary rounded-full px-lg py-sm font-label text-label-md">Save</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="flex flex-col gap-xl">
+          <!-- Purchase history -->
+          <section class="bg-pink-container/65 border border-pink/25 rounded-xl p-xl flex flex-col gap-md">
+            <h2 class="font-headline text-headline-md">Purchase history</h2>
+            <div class="flex flex-col divide-y divide-outline-variant border-t border-outline-variant">
+              <template x-for="o in orders" :key="o.id">
+                <a :href="'/order?id=' + o.id" class="py-md flex items-center justify-between gap-md hover:opacity-80">
+                  <span class="flex flex-col gap-xs min-w-0">
+                    <span class="font-title text-title-md truncate" x-text="o.items.join(' + ') || 'Order'"></span>
+                    <span class="text-body-sm text-on-surface-variant" x-text="fmtDate(o.sold_on, true) + ' · ' + orderStep(o).label + (o.paid_at ? ' · Paid' : '')"></span>
+                  </span>
+                  <span class="flex items-center gap-xs">
+                    <span class="font-title text-title-md tabular-nums" x-text="money(o.total_cents)"></span>
+                    <span class="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">chevron_right</span>
+                  </span>
+                </a>
+              </template>
+              <p x-show="!orders.length" class="pt-md text-body-sm text-on-surface-variant">No orders yet. Her first one will show up here.</p>
+            </div>
+          </section>
+
+          <!-- Samples -->
+          <section class="bg-amber-container/65 border border-amber/25 rounded-xl p-xl flex flex-col gap-md">
+            <div class="flex items-baseline justify-between gap-md">
+              <h2 class="font-headline text-headline-md">Samples given</h2>
+              <button type="button" @click="sampleOpen = !sampleOpen; $nextTick(() => sampleOpen && $refs.sample.focus())" class="bg-amber-container text-on-amber-container rounded-full px-md py-xs font-label text-label-md">+ Sample</button>
+            </div>
+            <form x-show="sampleOpen" x-cloak @submit.prevent="saveSample()" class="flex gap-sm">
+              <label class="flex-1"><span class="sr-only">Sample name</span>
+                <input x-ref="sample" x-model="sample" type="text" placeholder="SeneDerm Climate Control" class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-md py-sm text-body-md focus:border-primary focus:ring-0">
+              </label>
+              <button type="submit" :disabled="busy" class="bg-primary text-on-primary rounded-full px-lg py-sm font-label text-label-md">Add</button>
+            </form>
+            <div class="flex flex-col divide-y divide-outline-variant border-t border-outline-variant">
+              <template x-for="s in samples" :key="s.id">
+                <div class="py-md flex items-center justify-between gap-md">
+                  <span class="text-body-md" x-text="s.name"></span>
+                  <span class="text-body-sm text-on-surface-variant" x-text="fmtDate(s.given_on)"></span>
+                </div>
+              </template>
+              <p x-show="!samples.length" class="pt-md text-body-sm text-on-surface-variant">No samples yet.</p>
+            </div>
+          </section>
+
+          <!-- Follow-up timeline -->
+          <section class="bg-sky-container/65 border border-sky/25 rounded-xl p-xl flex flex-col gap-md">
+            <h2 class="font-headline text-headline-md">Follow-up timeline</h2>
+            <div class="flex flex-col gap-md border-t border-outline-variant pt-md">
+              <template x-for="f in followUps" :key="f.id">
+                <div :class="f.status === 'open' ? 'bg-secondary-container border border-primary/20 rounded-lg p-md' : 'px-xs'" class="flex flex-col gap-xs">
+                  <span class="font-label text-label-md" :class="f.status === 'open' ? 'text-primary' : 'text-on-surface-variant'"
+                        x-text="f.status === 'open' ? (f.due_on > today ? 'Coming up · ' + fmtDate(f.due_on) : f.due_on === today ? 'Coming up · Today' : 'Ready when you are · since ' + fmtDate(f.due_on)) : 'Logged · ' + fmtDate(f.done_at || f.due_on)"></span>
+                  <span class="text-body-md" x-text="f.note || followUpLabel(f.kind)"></span>
+                </div>
+              </template>
+              <p x-show="!followUps.length" class="text-body-sm text-on-surface-variant">No follow-ups yet. They'll appear here after her first order.</p>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </template>
+</div>
+<script>
+  function customerCard() {
+    return {
+      id: query("id"), c: null, orders: [], samples: [], followUps: [], reward: null, clubNeeded: 10, today: "",
+      error: "", busy: false, noteOpen: false, note: "", sampleOpen: false, sample: "",
+      async load() {
+        if (!this.id) { this.error = "We couldn't find that customer."; return; }
+        try {
+          const d = await api(`/customers/${encodeURIComponent(this.id)}`);
+          Object.assign(this, { c: d.customer, orders: d.orders, samples: d.samples, followUps: d.followUps,
+                                reward: d.reward, clubNeeded: d.clubNeeded, today: d.today });
+          document.title = `${fullName(d.customer)} · SeneServe`;
+        } catch (e) { this.error = e.message; }
+      },
+      loves() {
+        return [["Favorite shades & products", this.c.favorites], ["Skin type", this.c.skin_type],
+                ["Notes for surprise boxes", this.c.box_notes], ["Other notes", this.c.notes],
+                ["Shipping address", this.c.shipping_address],
+                ["Facebook or Messenger", this.messengerLink() ? "" : this.c.messenger_url]].filter((r) => r[1]);
+      },
+      messengerLink() {
+        const m = this.c && this.c.messenger_url;
+        if (!m) return "";
+        return /^https?:\/\//.test(m) ? m : "";
+      },
+      followUpLabel(kind) {
+        return ({ follow_up_1: "First check-in after her order", follow_up_2: "Second check-in after her order",
+                  follow_up_3: "Third check-in after her order", run_out: "Her product may be running low",
+                  win_back: "A gentle hello", club: "Tell her about her 30% off", birthday: "Her birthday" })[kind] || "Check-in";
+      },
+      async saveNote() {
+        this.busy = true;
+        try { await api(`/customers/${this.id}/notes`, { method: "POST", body: { note: this.note } });
+              this.note = ""; this.noteOpen = false; await this.load(); }
+        catch (e) { toast(e.message); }
+        this.busy = false;
+      },
+      async saveSample() {
+        this.busy = true;
+        try { await api(`/customers/${this.id}/samples`, { method: "POST", body: { name: this.sample } });
+              this.sample = ""; this.sampleOpen = false; await this.load(); }
+        catch (e) { toast(e.message); }
+        this.busy = false;
+      },
+    };
+  }
+</script>

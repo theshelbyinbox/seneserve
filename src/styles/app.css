@@ -128,3 +128,17 @@
   box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
 }
 .icon-filled { font-variation-settings: "FILL" 1; }
+
+/* Warm rounded input, from components/input-field.html */
+@utility field {
+  width: 100%;
+  background-color: var(--color-surface-container-lowest);
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-lg);
+  padding: var(--spacing-md) var(--spacing-lg);
+  font-size: var(--text-body-md);
+  line-height: var(--text-body-md--line-height);
+  color: var(--color-on-surface);
+  &::placeholder { color: var(--color-on-surface-variant); }
+  &:focus { border-color: var(--color-primary); outline: none; box-shadow: none; }
+}

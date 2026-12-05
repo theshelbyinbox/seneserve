@@ -22,5 +22,8 @@
 {{shell_start}}
 {{content}}
 {{shell_end}}
+<div x-cloak x-show="$store.toast.text" x-transition.opacity role="status" aria-live="polite"
+     class="fixed z-30 left-1/2 -translate-x-1/2 bottom-24 lg:bottom-8 bg-primary text-on-primary rounded-full px-xl py-sm shadow-lg text-body-md max-w-[90vw]"
+     x-text="$store.toast.text"></div>
 </body>
 </html>
