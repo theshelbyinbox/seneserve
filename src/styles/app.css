@@ -1,0 +1,130 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/forms";
+@source "../pages";
+@source "../layout.html";
+@source "../../static/js";
+@source "../../scripts";
+
+/* SeneServe design tokens, from "Design System - SeneServe.md" (Lithe Botanical). */
+@theme {
+  --color-primary: #1E3D42;
+  --color-on-primary: #FFFFFF;
+  --color-primary-container: #D6E3D8;
+  --color-on-primary-container: #1E3D42;
+  --color-secondary: #4B8B6B;
+  --color-on-secondary: #151515;
+  --color-secondary-container: #D6E3D8;
+  --color-on-secondary-container: #1E3D42;
+  --color-tertiary: #4B8B6B;
+  --color-on-tertiary: #151515;
+  --color-tertiary-container: #D6E3D8;
+  --color-on-tertiary-container: #1E3D42;
+  --color-pink: #A84E32;
+  --color-on-pink: #FFFFFF;
+  --color-pink-container: #F1DDD0;
+  --color-on-pink-container: #5E2B1C;
+  --color-sky: #776696;
+  --color-on-sky: #FFFFFF;
+  --color-sky-container: #E2DCE8;
+  --color-on-sky-container: #3B2F52;
+  --color-teal: #3D7A5E;
+  --color-on-teal: #FFFFFF;
+  --color-teal-container: #D6E3D8;
+  --color-on-teal-container: #1E3D42;
+  --color-amber: #B88428;
+  --color-on-amber: #272727;
+  --color-amber-container: #F5E5BF;
+  --color-on-amber-container: #5C400D;
+  --color-background: #F4EFE6;
+  --color-on-background: #1E3D42;
+  --color-surface: #F4EFE6;
+  --color-surface-container-lowest: #FDFBF7;
+  --color-surface-container-low: #FAF7F2;
+  --color-surface-container: #EDE6DA;
+  --color-surface-container-high: #E3DACB;
+  --color-on-surface: #1E3D42;
+  --color-on-surface-variant: #5C6867;
+  --color-outline: #7A8482;
+  --color-outline-variant: #E3DACB;
+  --color-warning: #B88428;
+  --color-on-warning: #272727;
+  --color-warning-container: #F5E5BF;
+  --color-on-warning-container: #5C400D;
+  --color-error: #B84A39;
+  --color-on-error: #FFFFFF;
+
+  --radius-sm: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 12px;
+  --spacing-lg: 16px;
+  --spacing-xl: 20px;
+  --spacing-2xl: 24px;
+  --spacing-3xl: 32px;
+  --spacing-section: 40px;
+
+  --font-display: "Lora", serif;
+  --font-headline: "Lora", serif;
+  --font-title: "Plus Jakarta Sans", sans-serif;
+  --font-body: "Plus Jakarta Sans", sans-serif;
+  --font-label: "Plus Jakarta Sans", sans-serif;
+  --font-mono: "Spline Sans Mono", monospace;
+
+  --text-display-lg: 36px;
+  --text-display-lg--line-height: 42px;
+  --text-display-lg--letter-spacing: -0.5px;
+  --text-display-lg--font-weight: 600;
+  --text-display-lg-mobile: 28px;
+  --text-display-lg-mobile--line-height: 34px;
+  --text-display-lg-mobile--letter-spacing: -0.4px;
+  --text-display-lg-mobile--font-weight: 600;
+  --text-headline-lg: 24px;
+  --text-headline-lg--line-height: 30px;
+  --text-headline-lg--letter-spacing: -0.3px;
+  --text-headline-lg--font-weight: 600;
+  --text-headline-md: 19px;
+  --text-headline-md--line-height: 25px;
+  --text-headline-md--letter-spacing: -0.2px;
+  --text-headline-md--font-weight: 600;
+  --text-title-lg: 16px;
+  --text-title-lg--line-height: 22px;
+  --text-title-lg--letter-spacing: -0.1px;
+  --text-title-lg--font-weight: 600;
+  --text-title-md: 15px;
+  --text-title-md--line-height: 20px;
+  --text-title-md--font-weight: 600;
+  --text-body-lg: 15px;
+  --text-body-lg--line-height: 22px;
+  --text-body-md: 14px;
+  --text-body-md--line-height: 20px;
+  --text-body-sm: 13px;
+  --text-body-sm--line-height: 18px;
+  --text-label-lg: 14px;
+  --text-label-lg--line-height: 20px;
+  --text-label-lg--font-weight: 600;
+  --text-label-md: 12px;
+  --text-label-md--line-height: 16px;
+  --text-label-md--letter-spacing: 0.1px;
+  --text-label-md--font-weight: 600;
+  --text-mono-lg: 22px;
+  --text-mono-lg--line-height: 28px;
+  --text-mono-lg--letter-spacing: 4px;
+  --text-mono-lg--font-weight: 500;
+
+  --ease-state-change: ease-out;
+  --ease-progress-fill: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@layer base {
+  button, a { transition-duration: 120ms; transition-timing-function: ease-out; }
+  [x-cloak] { display: none !important; }
+}
+
+.material-symbols-outlined {
+  display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+  box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+}
+.icon-filled { font-variation-settings: "FILL" 1; }

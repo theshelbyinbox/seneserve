@@ -1,0 +1,23 @@
+{
+  "name": "seneserve",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "wrangler dev",
+    "db:migrate:local": "wrangler d1 migrations apply seneserve --local",
+    "db:seed:local": "wrangler d1 execute seneserve --local --file=seed/dev.sql",
+    "setup:local": "npm run db:migrate:local && npm run db:seed:local",
+    "typecheck": "tsc --noEmit",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261203.1",
+    "@tailwindcss/cli": "^4.3.5",
+    "@tailwindcss/forms": "^0.5.11",
+    "alpinejs": "^3.17.6",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.171.0"
+  }
+}
