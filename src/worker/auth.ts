@@ -32,14 +32,12 @@ async function signedInEmail(request: Request, env: Env, ctx?: ExecutionContext)
 
   // Live: Cloudflare Access is switched on for this Worker (Workers & Pages > seneserve > Access).
   // Cloudflare checks the sign-in before the request reaches us and hands over who it is here.
-  if (ctx?.access) {
-    if (env.ACCESS_AUD && ctx.access.aud !== env.ACCESS_AUD) throw new HttpError(401, "Please sign in.");
-    const who = await ctx.access.getIdentity();
+  if (ctx?.access && (!env.ACCESS_AUD || ctx.access.aud === env.ACCESS_AUD)) {
+    const who = await ctx.access.getIdentity().catch(() => undefined);
     if (typeof who?.email === "string" && who.email) return who.email;
-    throw new HttpError(401, "Please sign in.");
   }
 
-  // Fallback for an Access application set up by hostname: check the signed token ourselves.
+  // Otherwise check the signed token Access adds to every request ourselves.
   // Needs ACCESS_TEAM_DOMAIN and ACCESS_AUD. Without Access in front, nothing gets in.
   const token = request.headers.get("Cf-Access-Jwt-Assertion");
   if (!token || !env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) {

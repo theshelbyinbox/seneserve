@@ -25,10 +25,10 @@
     }
   ],
   "vars": {
-    // Sign-in uses Cloudflare Access switched on for this Worker (Workers & Pages > seneserve > Access),
-    // so these can stay blank. Fill them only if Access is ever set up by hostname instead.
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": ""
+    // Cloudflare Access: the Zero Trust team domain and the "SeneServe" Access application's
+    // audience tag (Zero Trust > Access controls > Applications > SeneServe > Additional settings).
+    "ACCESS_TEAM_DOMAIN": "quiet-truth-2ab3.cloudflareaccess.com",
+    "ACCESS_AUD": "eea44158f2adc08a7d2a9154daccdcb46c92be9a03c0aea68d4de039efa3f79b"
   },
   // Nightly Square catch-up: every 15 minutes from 1 to 5 AM UTC, one small page each time.
   "triggers": { "crons": ["*/15 1-5 * * *"] },

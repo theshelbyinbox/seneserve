@@ -62,13 +62,13 @@ SeneServe runs on Cloudflare's free plan at `https://seneserve.<your-subdomain>.
    ```
    `SQUARE_ENV` defaults to `sandbox`. Set it to `production` only when switching to the real Square account.
 6. Deploy: `npm run deploy`. Until step 7 is done the screens load but show no data, because every API call needs a signed-in person.
-7. Turn on sign-in: in the Cloudflare dashboard open **Workers & Pages**, then **seneserve**, then the **Access** tab, and protect all traffic with a policy that allows only the sign-in emails from step 4. Then add two Access applications with a **Bypass** policy for **Everyone**, one for each path below, because these callers sign in their own way:
-   - `/api/square/webhook` (Square signs each webhook)
-   - `/api/export` (the Google Sheet backup uses its backup key)
+7. Turn on sign-in: in Zero Trust open **Access controls**, then **Applications**, then **Create new application**, and make a self-hosted application named SeneServe. Give it two destinations, the public hostname `seneserve.<your-subdomain>.workers.dev` and the Worker `seneserve` (production and preview URLs), an **Allow** policy listing the sign-in emails from step 4, and a 1 month session. Copy its **Application Audience (AUD) Tag** from **Additional settings** into `ACCESS_AUD` in `wrangler.jsonc`, put your team domain in `ACCESS_TEAM_DOMAIN`, and deploy again. Then make a second self-hosted application with a **Bypass** policy for **Everyone** and these two paths on the same hostname, because these callers sign in their own way:
+   - `api/square/webhook` (Square signs each webhook)
+   - `api/export` (the Google Sheet backup uses its backup key)
 8. In the Square Developer Console add the live redirect URL `https://<site>/api/square/callback` and a webhook subscription to `https://<site>/api/square/webhook`, then:
    ```
    npx wrangler secret put SQUARE_WEBHOOK_KEY
    npx wrangler secret put SQUARE_WEBHOOK_URL
    ```
 
-Sign-in reads the email from Cloudflare (`ctx.access`), looks it up in `members`, and opens that distributor's data. An email that Access lets in but `members` doesn't list sees "This email isn't set up in SeneServe yet."
+Sign-in reads the email from Cloudflare (`ctx.access`, or the signed `Cf-Access-Jwt-Assertion` token), looks it up in `members`, and opens that distributor's data. An email that Access lets in but `members` doesn't list sees "This email isn't set up in SeneServe yet."
