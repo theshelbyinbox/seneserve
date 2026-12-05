@@ -21,6 +21,8 @@
         </div>
       </div>
       <div class="flex flex-wrap gap-sm shrink-0" x-show="sqLoaded">
+        <button x-show="!sq.ready" type="button" @click="showSetup = !showSetup"
+                class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:opacity-90">Connect Square</button>
         <a x-show="sq.ready && (!sq.connection || sq.connection.status !== 'connected')" href="/api/square/connect"
            class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:opacity-90"
            x-text="sq.connection ? 'Connect again' : 'Connect Square'"></a>
@@ -33,6 +35,18 @@
     </div>
 
     <p x-show="sqNotice" x-text="sqNotice" class="bg-surface-container-lowest rounded-xl p-lg text-body-md" role="status"></p>
+
+    <!-- Shown until the Square app keys are in place -->
+    <div x-show="!sq.ready && sqLoaded && showSetup" x-cloak class="bg-surface-container-lowest rounded-xl p-lg flex flex-col gap-md">
+      <h3 class="font-title text-title-md">One step before you can connect</h3>
+      <ol class="list-decimal pl-lg text-body-md flex flex-col gap-xs text-pretty">
+        <li>In the Square Developer Console, open your SeneServe app, switch to Sandbox and open OAuth.</li>
+        <li>Copy the Sandbox Application ID and Sandbox Application Secret.</li>
+        <li>Add them to the .dev.vars file in the seneserve folder as SQUARE_APP_ID and SQUARE_APP_SECRET, then save.</li>
+        <li>Restart the app, so it reads the new keys, then tap Check again.</li>
+      </ol>
+      <button type="button" @click="loadSquare()" class="self-start border border-outline-variant rounded-full px-xl py-sm min-h-11 font-label text-label-md hover:border-primary">Check again</button>
+    </div>
 
     <template x-if="sq.connection && sq.connection.status === 'connected'">
       <div class="flex flex-col gap-md">
@@ -204,12 +218,12 @@
       squareConnected: false, batch: 6, products: [], history: [],
       filename: "", orders: [], unmatched: [], skippedRows: { refund: 0, noCustomer: 0, other: 0 },
       done: 0, totals: {}, problems: [],
-      sq: { ready: false, environment: "sandbox", connection: null, resources: [] }, sqLoaded: false, sqNotice: "", syncing: false, confirmOff: false,
+      sq: { ready: false, environment: "sandbox", connection: null, resources: [] }, sqLoaded: false, sqNotice: "", syncing: false, confirmOff: false, showSetup: false,
       LABELS: { customers: "Customers", catalog: "Products", orders: "Sales", invoices: "Invoice payments" },
       get sqLine() {
         if (!this.sqLoaded) return "Checking...";
         const c = this.sq.connection;
-        if (!this.sq.ready) return "Square isn't set up here yet. It needs the Square app keys first.";
+        if (!this.sq.ready) return "Not connected yet. Tap Connect Square to see the one step that's left.";
         if (!c) return "Not connected yet. Connect once, and new sales and paid invoices come in on their own.";
         if (c.status === "needs_reconnect") return "Square asked to be connected again. It only takes a moment.";
         if (c.status === "revoked") return "Square access was turned off from Square's side. Connect again to pick back up.";
@@ -274,7 +288,7 @@
       async load() {
         if (!this.sqLoaded) {
           const p = new URLSearchParams(location.search);
-          const err = { setup: "Square isn't set up here yet. It needs the Square app keys first.",
+          const err = { setup: "Square needs its app keys first. Tap Connect Square to see how.",
                         declined: "No problem. Square wasn't connected.", expired: "That took a little too long. Please try Connect Square again.",
                         token: "Square didn't finish connecting. Please try again.", taken: "That Square account is already linked to another SeneServe." };
           if (p.get("connected")) this.sqNotice = "Square is connected. Tap Sync now to bring your customers, products and sales in.";
