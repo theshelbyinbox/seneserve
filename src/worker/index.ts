@@ -14,6 +14,7 @@ import "./square/connect";
 import "./square/sync";
 import "./square/invoice";
 import { handleWebhook, runCatchUp } from "./square/background";
+import { handleExport } from "./backup";
 
 route("GET", "/api/me", async ({ db, member }) => {
   const d = await db.first<{ display_name: string; business_name: string | null; photo_url: string | null; timezone: string }>(
@@ -31,6 +32,8 @@ export default {
       if (url.pathname === "/api/health") return json({ ok: true });
       // Square signs its webhooks itself; there's no signed-in person here.
       if (url.pathname === "/api/square/webhook" && request.method === "POST") return await handleWebhook(request, env);
+      // The Google Sheet backup signs in with its own backup key.
+      if (url.pathname === "/api/export" && request.method === "GET") return await handleExport(request, env);
 
       const found = match(request.method, url.pathname);
       if (!found) return json({ error: "Not found" }, 404);
