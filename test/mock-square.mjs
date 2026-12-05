@@ -30,7 +30,9 @@ const page = (list, body, key) => {
 let invoiceVersion = 0;
 const contacts = new Map();
 const invoices = new Map();
-const replays = new Map(); // Square customer id -> has email or phone
+const replays = new Map();
+const orderState = new Map();
+let invoiceCount = 0; // Square customer id -> has email or phone
 const badPhone = (b) => b.phone_number && (b.phone_number.startsWith("+1555") || !b.phone_number.startsWith("+"));
 http.createServer(async (req, res) => {
   let raw = ""; for await (const c of req) raw += c;
@@ -62,18 +64,27 @@ http.createServer(async (req, res) => {
   }
   if (p === "/v2/catalog/search") return send(200, page(items, body, "objects"));
   if (p === "/v2/orders/search") return send(200, page(orders, body, "orders"));
-  if (p === "/v2/orders" && req.method === "POST") { log.push("ORDER " + JSON.stringify(body.order)); return send(200, { order: { id: "MADE-" + body.idempotency_key } }); }
-  if (p.startsWith("/v2/orders/")) return send(200, { order: orders.find((o) => o.id === p.split("/")[3]) });
+  if (p === "/v2/orders" && req.method === "POST") {
+    const id = "MADE-" + body.idempotency_key; orderState.set(id, "OPEN"); log.push("ORDER " + JSON.stringify(body.order));
+    return send(200, { order: { id } });
+  }
+  if (p.startsWith("/v2/orders/")) {
+    const id = p.split("/")[3];
+    return send(200, { order: orders.find((o) => o.id === id) ?? { id, state: orderState.get(id) ?? "OPEN" } });
+  }
   // Invoices, behaving like real Square: one invoice per order, a draft keeps the payer contact from
   // when it was made, publish needs that contact, and a repeated idempotency key replays the first answer.
   if (body.idempotency_key && replays.has(body.idempotency_key)) { const [c, d] = replays.get(body.idempotency_key); return send(c, d); }
   const remember = (c, d) => { if (body.idempotency_key) replays.set(body.idempotency_key, [c, d]); return send(c, d); };
   if (p === "/v2/invoices/search") return send(200, { invoices: [...invoices.values()] });
   if (p === "/v2/invoices" && req.method === "POST") {
+    if ((orderState.get(body.invoice.order_id) ?? "OPEN") !== "OPEN") {
+      return remember(400, { errors: [{ code: "BAD_REQUEST", detail: "The order must be in the OPEN state to create an invoice" }] });
+    }
     if ([...invoices.values()].some((i) => i.order_id === body.invoice.order_id)) {
       return remember(400, { errors: [{ code: "BAD_REQUEST", detail: "The provided order is already linked to an invoice or other entity" }] });
     }
-    const inv = { id: "INV" + (invoices.size + 1), version: 0, status: "DRAFT", order_id: body.invoice.order_id,
+    const inv = { id: "INV" + (++invoiceCount), version: 0, status: "DRAFT", order_id: body.invoice.order_id,
                   payer_ok: !!contacts.get(body.invoice.primary_recipient.customer_id) };
     invoices.set(inv.id, inv); log.push("INVOICE " + JSON.stringify(body.invoice));
     return remember(200, { invoice: inv });
@@ -84,7 +95,11 @@ http.createServer(async (req, res) => {
     Object.assign(inv, { status: "UNPAID", version: inv.version + 1, public_url: "https://squareup.com/pay-invoice/" + inv.id });
     return remember(200, { invoice: inv });
   }
-  if (p.startsWith("/v2/invoices/") && req.method === "DELETE") { invoices.delete(p.split("/")[3]); log.push("DELETE " + p); return send(200, {}); }
+  if (p.startsWith("/v2/invoices/") && req.method === "DELETE") {
+    const inv = invoices.get(p.split("/")[3]);
+    if (inv) { orderState.set(inv.order_id, "CANCELED"); invoices.delete(inv.id); }
+    log.push("DELETE " + p); return send(200, {});
+  }
   if (p.startsWith("/v2/invoices/")) {
     const inv = invoices.get(p.split("/")[3]);
     return inv ? send(200, { invoice: { ...inv, status: inv.status === "UNPAID" ? "PAID" : inv.status, updated_at: now } }) : send(404, { errors: [{ detail: "not found" }] });

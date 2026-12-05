@@ -145,6 +145,7 @@ route("POST", "/api/orders/:id/invoice", async (ctx) => {
     if (existing) {
       if (existing.status === "DRAFT") {
         // A draft keeps the contact details from when it was made, so start it fresh.
+        // Square cancels the order along with a deleted draft, so a fresh order follows below.
         await sq.call("DELETE", `/v2/invoices/${encodeURIComponent(existing.id)}?version=${existing.version}`).catch(() => null);
         await saveInvoice(null, null);
       } else if (["UNPAID", "SCHEDULED", "PARTIALLY_PAID", "PAID"].includes(existing.status ?? "") && existing.public_url) {
@@ -162,6 +163,11 @@ route("POST", "/api/orders/:id/invoice", async (ctx) => {
         squareOrder = await makeSquareOrder();
       }
     }
+
+    // Square only invoices an OPEN order. If ours was canceled (a removed draft cancels it), make a new one.
+    const current = await sq.call<{ order?: { state?: string } }>("GET", `/v2/orders/${encodeURIComponent(squareOrder)}`)
+      .catch(() => ({ order: undefined }));
+    if (current.order?.state !== "OPEN") squareOrder = await makeSquareOrder();
 
     // 4. The invoice. She shares the link herself, so Square doesn't email anyone.
     const days = Math.min(30, Math.max(0, Math.round(Number(due_days ?? 3))));
@@ -185,7 +191,7 @@ route("POST", "/api/orders/:id/invoice", async (ctx) => {
       // Leave nothing half-made behind: remove the draft so the next try starts clean.
       await sq.call("DELETE", `/v2/invoices/${encodeURIComponent(inv.id)}?version=${inv.version}`).catch(() => null);
       await saveInvoice(null, null);
-      throw err;
+      throw err; // the next try sees the canceled order and makes a fresh one
     }
     const url = published.invoice?.public_url ?? null;
     await ctx.db.run(
