@@ -9,3 +9,4 @@
 - Wording is warm and soft. SeneServe reminds; the distributor sends the message herself.
 - Free tier only: keep each request well under 10 ms CPU; big Square syncs go one page per step.
 - No em dashes in user-facing text.
+- Cloudflare Access must bypass `/api/square/webhook` and `/api/export` (the Sheet backup signs in with its own key).

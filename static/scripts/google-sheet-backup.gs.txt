@@ -1,0 +1,75 @@
+/**
+ * SeneServe nightly backup to this Google Sheet.
+ * Each night it copies everything from SeneServe into this Sheet, one tab per kind of record.
+ * Google keeps older versions under File > Version history, so earlier nights can be looked up too.
+ *
+ * First time: choose "setUp" in the function menu at the top and click Run.
+ * To back up right away at any time: choose "backupNow" and click Run.
+ */
+const SENESERVE_EXPORT_URL = "{{EXPORT_URL}}";
+const SENESERVE_BACKUP_KEY = "{{BACKUP_KEY}}";
+
+const TAB_NAMES = {
+  distributor: "Profile", members: "Sign-ins", settings: "Settings", message_templates: "Message wording",
+  gift_tiers: "Gift tiers", customers: "Customers", products: "Products", orders: "Orders", order_items: "Order items",
+  follow_ups: "Follow-ups", club_rewards: "30% Club rewards", gift_awards: "Gifts given", samples: "Samples",
+  box_ideas: "Box ideas", imports: "Imports",
+};
+
+/** Run once: makes the nightly schedule (between 2 and 3 AM) and backs up right away. */
+function setUp() {
+  ScriptApp.getProjectTriggers()
+    .filter(function (t) { return t.getHandlerFunction() === "backupNow"; })
+    .forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger("backupNow").timeBased().everyDays(1).atHour(2).create();
+  backupNow();
+}
+
+function backupNow() {
+  const res = UrlFetchApp.fetch(SENESERVE_EXPORT_URL, {
+    method: "get",
+    headers: { Authorization: "Bearer " + SENESERVE_BACKUP_KEY },
+    muteHttpExceptions: true,
+    followRedirects: false,
+  });
+  const code = res.getResponseCode();
+  let data = null;
+  try { data = JSON.parse(res.getContentText()); } catch (e) { /* not JSON */ }
+  if (code !== 200 || !data || !data.tables) {
+    const why = (data && data.error) || ("SeneServe answered " + code + ". If it says 302, the sign-in page is in the way.");
+    throw new Error("Backup didn't run: " + why);
+  }
+
+  const book = SpreadsheetApp.getActiveSpreadsheet();
+  const counts = [];
+  Object.keys(TAB_NAMES).forEach(function (key) {
+    const rows = data.tables[key] || [];
+    const sheet = book.getSheetByName(TAB_NAMES[key]) || book.insertSheet(TAB_NAMES[key]);
+    sheet.clearContents();
+    counts.push([TAB_NAMES[key], rows.length]);
+    if (!rows.length) { sheet.getRange(1, 1).setValue("Nothing here yet"); return; }
+    const columns = Object.keys(rows[0]);
+    const values = [columns].concat(rows.map(function (r) {
+      return columns.map(function (c) { return cell(r[c]); });
+    }));
+    const range = sheet.getRange(1, 1, values.length, columns.length);
+    range.setNumberFormat("@"); // keep dates, phone numbers and SKUs exactly as SeneServe has them
+    range.setValues(values);
+    sheet.setFrozenRows(1);
+    sheet.getRange(1, 1, 1, columns.length).setFontWeight("bold");
+  });
+
+  const about = book.getSheetByName("About this backup") || book.insertSheet("About this backup", 0);
+  about.clearContents();
+  const summary = [["Last backup", new Date(data.exported_at).toLocaleString()], ["Records copied", data.rows], ["", ""]]
+    .concat([["Tab", "Rows"]]).concat(counts);
+  about.getRange(1, 1, summary.length, 2).setValues(summary);
+  about.getRange(1, 1, summary.length, 1).setFontWeight("bold");
+}
+
+/** Plain text for one cell. Text starting with = + - or @ gets a leading ' so Sheets never treats it as a formula. */
+function cell(v) {
+  if (v === null || v === undefined) return "";
+  if (typeof v !== "string") return typeof v === "object" ? JSON.stringify(v) : String(v);
+  return /^[=+\-@]/.test(v) ? "'" + v : v;
+}

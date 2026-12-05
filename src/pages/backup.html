@@ -1,0 +1,83 @@
+<!--meta {"title": "Google Sheet backup", "nav": "settings"} -->
+<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl" x-data="backupPage()" x-init="load()">
+  <header class="flex flex-col gap-xs border-b border-outline-variant pb-lg">
+    <a href="/settings" class="font-label text-label-md text-primary">Settings · Backup</a>
+    <h1 class="font-display text-display-lg-mobile lg:text-display-lg">Google Sheet backup</h1>
+    <p class="text-body-md text-on-surface-variant text-pretty">Every night, a copy of your customers, orders and follow-ups lands in a Google Sheet that only you own. If anything ever goes wrong, nothing is lost.</p>
+  </header>
+
+  <p x-show="error" x-text="error" class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" role="alert"></p>
+
+  <section x-show="ready" x-cloak class="bg-surface-container-lowest border border-outline-variant rounded-xl p-xl flex flex-col gap-md">
+    <div class="flex items-start gap-md">
+      <span class="w-11 h-11 rounded-full bg-pink-container text-on-pink-container flex items-center justify-center shrink-0">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">table_chart</span>
+      </span>
+      <div class="flex flex-col gap-xs">
+        <h2 class="font-title text-title-lg" x-text="statusTitle"></h2>
+        <p class="text-body-sm text-on-surface-variant text-pretty" x-text="statusLine"></p>
+      </div>
+    </div>
+    <div class="flex flex-wrap gap-sm">
+      <button x-show="!confirmNew" type="button" @click="info.set_up ? confirmNew = true : makeKey()" :disabled="busy"
+              class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 font-label text-label-md hover:opacity-90 disabled:opacity-60"
+              x-text="info.set_up ? 'Make a new backup key' : 'Set up my backup'"></button>
+      <template x-if="confirmNew">
+        <div class="flex flex-wrap items-center gap-sm">
+          <span class="text-body-sm text-pretty">A new key stops the old one. You'd paste the new script into your Sheet again.</span>
+          <button type="button" @click="makeKey()" :disabled="busy" class="bg-pink-container text-on-pink-container rounded-full px-lg py-sm min-h-11 font-label text-label-md">Yes, make a new key</button>
+          <button type="button" @click="confirmNew = false" class="border border-outline-variant rounded-full px-lg py-sm min-h-11 font-label text-label-md">Keep the current one</button>
+        </div>
+      </template>
+    </div>
+  </section>
+
+  <section x-show="script" x-cloak class="bg-surface-container-lowest border border-outline-variant rounded-xl p-xl flex flex-col gap-md">
+    <h2 class="font-title text-title-lg">Your backup script</h2>
+    <p class="text-body-sm text-on-surface-variant text-pretty">It has your private backup key inside, so keep it just between you and your Sheet. SeneServe shows it only this once. If you lose it, make a new key.</p>
+    <p x-show="local" class="bg-amber-container text-on-amber-container rounded-lg p-md text-body-sm text-pretty">You're on the test copy on your computer. Google can't reach it from here, so connect your Sheet once SeneServe is online.</p>
+    <textarea readonly rows="8" x-model="script" class="field font-mono text-body-sm" aria-label="Backup script"></textarea>
+    <button type="button" @click="copyText(script, 'Script copied.')" class="self-start bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 font-label text-label-md hover:opacity-90">Copy script</button>
+    <h3 class="font-title text-title-md pt-md">Put it in your Google Sheet</h3>
+    <ol class="list-decimal pl-lg text-body-md flex flex-col gap-sm text-pretty">
+      <li>Go to <span class="font-label">sheets.new</span> in your browser. A blank Google Sheet opens. Click <span class="font-label">Untitled spreadsheet</span> at the top left and name it <span class="font-label">SeneServe backup</span>.</li>
+      <li>In the menu bar, click <span class="font-label">Extensions</span>, then <span class="font-label">Apps Script</span>. A new tab opens with a file called Code.gs.</li>
+      <li>Click inside the code, press <span class="font-label">Cmd+A</span> (Ctrl+A on Windows) to select it all, then <span class="font-label">Cmd+V</span> (Ctrl+V) to paste your script over it.</li>
+      <li>Click the floppy disk <span class="font-label">Save project</span> icon above the code.</li>
+      <li>In the menu right of <span class="font-label">Debug</span>, choose <span class="font-label">setUp</span>, then click <span class="font-label">Run</span>.</li>
+      <li>A box says <span class="font-label">Authorization required</span>. Click <span class="font-label">Review permissions</span> and pick your Google account. If you see "Google hasn't verified this app", click <span class="font-label">Advanced</span> at the bottom left, then <span class="font-label">Go to Untitled project (unsafe)</span>. That warning shows for any script you write yourself. On the last screen, tick <span class="font-label">Select all</span> if you see it, then click <span class="font-label">Continue</span> (or <span class="font-label">Allow</span>).</li>
+      <li>The log at the bottom says <span class="font-label">Execution completed</span>. Go back to the Sheet tab: you'll see an <span class="font-label">About this backup</span> tab plus one tab each for customers, orders and the rest.</li>
+    </ol>
+  </section>
+</main>
+
+<script>
+  function backupPage() {
+    return {
+      ready: false, busy: false, error: "", confirmNew: false, script: "",
+      info: { set_up: false, last_used_at: null, last_rows: null, export_url: "" },
+      get local() { return ["localhost", "127.0.0.1"].includes(location.hostname); },
+      get statusTitle() { return this.info.set_up ? "Backup is set up" : "Not set up yet"; },
+      get statusLine() {
+        if (!this.info.set_up) return "It takes about 5 minutes, once. After that it runs on its own every night.";
+        if (!this.info.last_used_at) return "Your key is ready. The first backup happens when you run setUp in your Sheet.";
+        return `Last backup ${fmtDate(this.info.last_used_at.slice(0, 10), true)}, with ${this.info.last_rows} records.`;
+      },
+      async load() {
+        try { this.info = await api("/backup"); this.ready = true; } catch (e) { this.error = e.message; }
+      },
+      async makeKey() {
+        this.busy = true; this.error = "";
+        try {
+          const r = await api("/backup/key", { method: "POST" });
+          const template = await (await fetch("/scripts/google-sheet-backup.gs.txt", { cache: "no-store" })).text();
+          this.script = template.replace("{{EXPORT_URL}}", r.export_url).replace("{{BACKUP_KEY}}", r.key);
+          this.confirmNew = false;
+          await this.load();
+          this.$nextTick(() => document.querySelector("textarea")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+        } catch (e) { this.error = e.message; }
+        this.busy = false;
+      },
+    };
+  }
+</script>
