@@ -21,8 +21,12 @@ export async function whoIsThis(request: Request, env: Env): Promise<Member> {
 async function signedInEmail(request: Request, env: Env): Promise<string> {
   // Local dev: wrangler dev has no Access in front, so .dev.vars names the email.
   // Only honoured on localhost so it can never open the live site.
+  // Also refused when the request came through a tunnel or proxy (they add the visitor's address),
+  // so sharing a local copy through something like a quick tunnel can't sign anyone in.
   const host = new URL(request.url).hostname;
-  if (env.DEV_AUTH_EMAIL && (host === "localhost" || host === "127.0.0.1")) {
+  const local = (ip: string | null) => !ip || ip.split(",").every((a) => ["127.0.0.1", "::1", "localhost"].includes(a.trim()));
+  if (env.DEV_AUTH_EMAIL && (host === "localhost" || host === "127.0.0.1")
+      && local(request.headers.get("Cf-Connecting-IP")) && local(request.headers.get("X-Forwarded-For"))) {
     return env.DEV_AUTH_EMAIL;
   }
 
