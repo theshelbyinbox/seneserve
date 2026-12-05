@@ -1,11 +1,138 @@
-<!--meta {"title": "Add or Edit Customer", "nav": "customers"} -->
-<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl">
-  <header class="flex flex-col gap-xs border-b border-outline-variant pb-lg">
-    <span class="font-label text-label-md text-primary">Customers</span>
-    <h1 class="font-display text-display-lg-mobile lg:text-display-lg">Add or Edit Customer</h1>
+<!--meta {"title": "Add Customer", "nav": "customers"} -->
+<div x-data="customerForm()" x-init="load()">
+  <header class="px-lg lg:px-3xl pt-xl lg:pt-3xl pb-md flex items-center justify-between gap-md border-b border-outline-variant bg-surface-container-lowest lg:bg-transparent max-w-5xl">
+    <a :href="id ? '/customer?id=' + id : '/customers'" class="inline-flex items-center gap-xs text-on-surface-variant hover:text-on-surface min-h-10">
+      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+      <span class="font-label text-label-lg">Cancel</span>
+    </a>
+    <h1 class="font-title text-title-lg lg:font-display lg:text-headline-lg" x-text="id ? 'Edit Customer' : 'Add Customer'">Add Customer</h1>
+    <span class="w-16" aria-hidden="true"></span>
   </header>
-  <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-sm">
-    <h2 class="font-headline text-headline-md">Coming soon</h2>
-    <p class="text-body-md text-on-surface-variant">Add someone new or update her details. This screen arrives in piece 2.</p>
-  </section>
-</main>
+
+  <main class="px-lg py-xl lg:p-3xl max-w-5xl">
+    <form x-show="ready" @submit.prevent="save()" class="flex flex-col gap-lg">
+      <p x-show="error" x-text="error" class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" role="alert"></p>
+      <div class="grid lg:grid-cols-2 gap-lg items-start">
+        <section class="bg-sky-container/65 border border-sky/25 rounded-xl p-xl flex flex-col gap-lg">
+          <h2 class="font-headline text-headline-md">Contact info</h2>
+          <label class="flex flex-col gap-xs">
+            <span class="font-label text-label-md">Full name</span>
+            <input x-ref="name" x-model="f.full_name" type="text" required autocomplete="off" placeholder="e.g., Claire Miller" class="field">
+          </label>
+          <label class="flex flex-col gap-xs">
+            <span class="font-label text-label-md">Phone</span>
+            <input x-model="f.phone" type="tel" inputmode="tel" placeholder="(555) 014-8821" class="field">
+          </label>
+          <label class="flex flex-col gap-xs">
+            <span class="font-label text-label-md">Facebook or Messenger name or link</span>
+            <input x-model="f.messenger_url" type="text" placeholder="Claire Miller, or https://m.me/claire.miller" class="field">
+          </label>
+          <label class="flex flex-col gap-xs">
+            <span class="font-label text-label-md">Email</span>
+            <input x-model="f.email" type="email" inputmode="email" placeholder="claire@example.com" class="field">
+          </label>
+          <div class="grid sm:grid-cols-2 gap-md">
+            <fieldset class="flex flex-col gap-xs">
+              <legend class="font-label text-label-md mb-xs">Birthday</legend>
+              <div class="flex gap-xs">
+                <label class="flex-1"><span class="sr-only">Month</span>
+                  <select x-model="bMonth" class="field px-sm">
+                    <option value="">Month</option>
+                    <template x-for="(m, i) in MONTHS" :key="m"><option :value="String(i + 1).padStart(2, '0')" x-text="m"></option></template>
+                  </select>
+                </label>
+                <label class="w-24"><span class="sr-only">Day</span>
+                  <select x-model="bDay" class="field px-sm">
+                    <option value="">Day</option>
+                    <template x-for="d in 31" :key="d"><option :value="String(d).padStart(2, '0')" x-text="d"></option></template>
+                  </select>
+                </label>
+              </div>
+            </fieldset>
+            <label class="flex flex-col gap-xs">
+              <span class="font-label text-label-md">Customer since</span>
+              <input x-model="f.customer_since" type="date" class="field">
+            </label>
+          </div>
+          <label class="flex flex-col gap-xs">
+            <span class="font-label text-label-md">Shipping address</span>
+            <textarea x-model="f.shipping_address" rows="2" placeholder="Street, city, state, zip" class="field"></textarea>
+          </label>
+        </section>
+
+        <section class="bg-teal-container/65 border border-teal/25 rounded-xl p-xl flex flex-col gap-lg">
+          <h2 class="font-headline text-headline-md">What she loves</h2>
+          <label class="flex flex-col gap-xs">
+            <span class="font-label text-label-md">Favorite shades and products</span>
+            <input x-model="f.favorites" type="text" placeholder="e.g., LipSense Bella, Glossy Gloss" class="field">
+          </label>
+          <label class="flex flex-col gap-xs">
+            <span class="font-label text-label-md">Skin type</span>
+            <input x-model="f.skin_type" type="text" placeholder="Normal to dry, warm undertone" class="field">
+          </label>
+          <label class="flex flex-col gap-xs">
+            <span class="font-label text-label-md">Notes for surprise boxes and personal touches</span>
+            <textarea x-model="f.box_notes" rows="3" placeholder="Allergies, favorite scents, little touches she loves..." class="field"></textarea>
+          </label>
+          <label class="flex flex-col gap-xs">
+            <span class="font-label text-label-md">Other notes</span>
+            <textarea x-model="f.notes" rows="2" placeholder="Anything else to remember" class="field"></textarea>
+          </label>
+        </section>
+      </div>
+
+      <div class="flex flex-col lg:flex-row-reverse gap-sm pt-sm">
+        <button type="submit" :disabled="busy" class="w-full lg:w-auto bg-primary text-on-primary rounded-full px-3xl py-md min-h-12 inline-flex items-center justify-center hover:opacity-90 disabled:opacity-60">
+          <span class="font-label text-label-lg" x-text="busy ? 'Saving...' : 'Save Customer'">Save Customer</span>
+        </button>
+        <a :href="id ? '/customer?id=' + id : '/customers'" class="w-full lg:w-auto bg-surface-container-low border border-outline-variant rounded-full px-3xl py-md min-h-12 inline-flex items-center justify-center hover:border-primary">
+          <span class="font-label text-label-lg">Cancel</span>
+        </a>
+        <button x-show="id" type="button" @click="toggleArchive()" class="lg:mr-auto w-full lg:w-auto text-on-surface-variant rounded-full px-xl py-md min-h-12 inline-flex items-center justify-center hover:text-error">
+          <span class="font-label text-label-md" x-text="archived ? 'Bring her back to your lists' : 'Archive customer'"></span>
+        </button>
+      </div>
+    </form>
+  </main>
+</div>
+<script>
+  function customerForm() {
+    const empty = { full_name: "", phone: "", messenger_url: "", email: "", customer_since: "", shipping_address: "",
+                    favorites: "", skin_type: "", box_notes: "", notes: "" };
+    return {
+      id: query("id"), f: { ...empty }, bMonth: "", bDay: "", archived: false, ready: false, busy: false, error: "",
+      async load() {
+        if (this.id) {
+          try {
+            const { customer: c } = await api(`/customers/${encodeURIComponent(this.id)}`);
+            for (const k of Object.keys(empty)) this.f[k] = c[k] ?? "";
+            this.f.full_name = fullName(c);
+            [this.bMonth, this.bDay] = c.birthday ? c.birthday.split("-") : ["", ""];
+            this.archived = !!c.archived_at;
+            document.title = "Edit Customer · SeneServe";
+          } catch (e) { this.error = e.message; }
+        }
+        this.ready = true;
+        if (!this.id && window.innerWidth >= 1024) this.$nextTick(() => this.$refs.name.focus());
+      },
+      async save() {
+        this.error = "";
+        if ((this.bMonth && !this.bDay) || (!this.bMonth && this.bDay)) { this.error = "Please pick both a month and a day for her birthday."; return; }
+        this.busy = true;
+        const body = { ...this.f, birthday: this.bMonth && this.bDay ? `${this.bMonth}-${this.bDay}` : "" };
+        try {
+          const res = this.id
+            ? await api(`/customers/${this.id}`, { method: "PUT", body })
+            : await api("/customers", { method: "POST", body });
+          location.href = `/customer?id=${res.id}`;
+        } catch (e) { this.error = e.message; this.busy = false; }
+      },
+      async toggleArchive() {
+        try {
+          await api(`/customers/${this.id}/${this.archived ? "restore" : "archive"}`, { method: "POST" });
+          location.href = this.archived ? `/customer?id=${this.id}` : "/customers";
+        } catch (e) { this.error = e.message; }
+      },
+    };
+  }
+</script>

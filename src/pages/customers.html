@@ -1,11 +1,91 @@
 <!--meta {"title": "Customers", "nav": "customers"} -->
-<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl">
-  <header class="flex flex-col gap-xs border-b border-outline-variant pb-lg">
-    <span class="font-label text-label-md text-primary">Your people</span>
-    <h1 class="font-display text-display-lg-mobile lg:text-display-lg">Customers</h1>
+<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl lg:gap-2xl" x-data="customersPage()" x-init="load()">
+  <header class="flex flex-col lg:flex-row lg:items-center justify-between gap-lg pb-lg lg:pb-xl border-b border-outline-variant">
+    <div class="flex items-start justify-between gap-md">
+      <div>
+        <h1 class="font-display text-display-lg-mobile lg:text-display-lg">Customers</h1>
+        <p class="text-body-md text-on-surface-variant" x-show="loaded" x-text="total === 1 ? '1 customer' : total + ' customers'"></p>
+      </div>
+      <a href="/customer-edit" class="lg:hidden bg-primary text-on-primary rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs shrink-0">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+        <span class="font-label text-label-md">Add</span>
+      </a>
+    </div>
+    <div class="flex items-center gap-md">
+      <label class="relative flex items-center w-full lg:w-80">
+        <span class="sr-only">Search customers</span>
+        <span class="material-symbols-outlined text-[18px] text-on-surface-variant absolute left-4 pointer-events-none" aria-hidden="true">search</span>
+        <input type="search" x-model="q" @input.debounce.250ms="load()" placeholder="Search by name, phone or favorite shade..."
+               class="w-full bg-surface-container-low border border-outline-variant rounded-full pl-11 pr-lg py-sm text-body-md placeholder:text-on-surface-variant focus:border-primary focus:ring-0">
+      </label>
+      <a href="/customer-edit" class="hidden lg:inline-flex bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 items-center gap-xs shrink-0 hover:opacity-90">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+        <span class="font-label text-label-md">Add Customer</span>
+      </a>
+    </div>
   </header>
-  <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-sm">
-    <h2 class="font-headline text-headline-md">Coming soon</h2>
-    <p class="text-body-md text-on-surface-variant">Everyone you serve, with what they love. This screen arrives in piece 2.</p>
+
+  <div class="flex gap-sm overflow-x-auto -mx-lg px-lg lg:mx-0 lg:px-0 lg:flex-wrap pb-xs" role="group" aria-label="Filter customers">
+    <template x-for="f in filters" :key="f.key">
+      <button type="button" @click="filter = f.key; load()" :aria-pressed="filter === f.key"
+              :class="filter === f.key ? 'bg-primary text-on-primary border-primary' : f.cls + ' hover:border-primary'"
+              class="border rounded-full px-lg py-sm whitespace-nowrap">
+        <span class="font-label text-label-md" x-text="f.label"></span>
+      </button>
+    </template>
+  </div>
+
+  <template x-if="error">
+    <p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" x-text="error"></p>
+  </template>
+
+  <section aria-label="Customer directory" class="grid lg:grid-cols-2 gap-md items-stretch">
+    <template x-for="(c, i) in customers" :key="c.id">
+      <a :href="'/customer?id=' + c.id" :class="tint(i).card"
+         class="border rounded-xl p-lg lg:p-xl flex items-center justify-between gap-md hover:border-primary">
+        <span class="flex items-center gap-md min-w-0">
+          <span :class="tint(i).avatar" class="w-11 h-11 rounded-full border border-outline-variant flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(c))"></span>
+          <span class="flex flex-col gap-xs min-w-0">
+            <span class="font-title text-title-md truncate" x-text="shortName(c)"></span>
+            <span class="text-body-sm text-on-surface-variant truncate"
+                  x-text="c.last_order_on ? fmtDate(c.last_order_on) + (c.last_item ? ' · ' + c.last_item : '') : (c.favorites || 'No orders yet')"></span>
+          </span>
+        </span>
+        <span class="font-label text-label-md tabular-nums shrink-0 rounded-full"
+              :class="c.club_ready ? 'bg-pink-container text-on-pink-container px-md py-xs' : 'text-on-surface-variant'"
+              x-text="c.club_ready ? '30% ready' : Math.min(c.club_items, clubNeeded) + ' of ' + clubNeeded"></span>
+      </a>
+    </template>
   </section>
+
+  <template x-if="loaded && !customers.length && !error">
+    <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-sm items-start">
+      <h2 class="font-headline text-headline-md" x-text="q || filter !== 'all' ? 'No one matches that yet' : 'Your customer list starts here'"></h2>
+      <p class="text-body-md text-on-surface-variant" x-text="q || filter !== 'all' ? 'Try another search or filter.' : 'Add your first customer, and she\'ll appear here with her favorites and 30% Club progress.'"></p>
+      <a x-show="!q && filter === 'all'" href="/customer-edit" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 inline-flex items-center gap-xs mt-sm">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span><span class="font-label text-label-md">Add Customer</span>
+      </a>
+    </section>
+  </template>
 </main>
+<script>
+  function customersPage() {
+    return {
+      q: "", filter: query("filter") || "all", customers: [], total: 0, clubNeeded: 10, loaded: false, error: "",
+      filters: [
+        { key: "all", label: "All", cls: "bg-surface-container-low text-on-surface border-outline-variant" },
+        { key: "follow_up", label: "Needs a follow-up", cls: "bg-sky-container text-on-sky-container border-sky/25" },
+        { key: "club_ready", label: "30% ready", cls: "bg-teal-container text-on-teal-container border-teal/25" },
+        { key: "birthday", label: "Birthday this month", cls: "bg-pink-container text-on-pink-container border-pink/25" },
+        { key: "win_back", label: "Haven't ordered in a while", cls: "bg-amber-container text-on-amber-container border-amber/25" },
+      ],
+      async load() {
+        try {
+          const data = await api(`/customers?q=${encodeURIComponent(this.q)}&filter=${this.filter}`);
+          Object.assign(this, { customers: data.customers, total: data.total, clubNeeded: data.clubNeeded, error: "" });
+        } catch (e) { this.error = e.message; }
+        this.loaded = true;
+      },
+    };
+  }
+</script>
