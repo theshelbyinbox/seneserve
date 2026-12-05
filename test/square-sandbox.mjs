@@ -4,6 +4,8 @@
 //   node test/square-sandbox.mjs catchup    run the nightly catch-up once, check it moved
 //   node test/square-sandbox.mjs renew      make the sign-in look nearly expired, check it renews
 //   node test/square-sandbox.mjs webhooks   needs SQUARE_SANDBOX_ACCESS_TOKEN and cloudflared; see below
+//   node test/square-sandbox.mjs borrow     if that token is for another test account, point SeneServe at it for the tests
+//   node test/square-sandbox.mjs giveback   put the real connection back afterwards
 // It prints yes/no checks and counts, never tokens, emails or phone numbers.
 import { execSync, spawn } from "node:child_process";
 import fs from "node:fs";
@@ -206,6 +208,48 @@ async function webhooks2(subId) {
   console.log("Removed the test webhook subscription and its lines in .dev.vars.");
 }
 
+// ---------- borrow / giveback ----------
+// When the Credentials-page token belongs to a different Sandbox test account than the one SeneServe is
+// connected to, `borrow` points SeneServe at that token's account for a while (no clicks needed), and
+// `giveback` puts the real connection and sync progress back exactly as they were.
+const BACKUP = "imports/borrowed-connection.json";
+const sqlText = (v) => (v === null || v === undefined ? "NULL" : typeof v === "number" ? String(v) : `'${String(v).replace(/'/g, "''")}'`);
+async function borrow() {
+  if (fs.existsSync(BACKUP)) throw new Error("Already borrowed. Run giveback first.");
+  const vars = readVars();
+  if (!vars.SQUARE_SANDBOX_ACCESS_TOKEN) throw new Error("SQUARE_SANDBOX_ACCESS_TOKEN isn't in .dev.vars yet.");
+  const [conn] = d1("SELECT * FROM square_connections");
+  if (!conn) throw new Error("Square isn't connected in SeneServe.");
+  const seller = square(vars.SQUARE_SANDBOX_ACCESS_TOKEN);
+  const [me, loc] = await Promise.all([seller("GET", "/v2/merchants/me"), seller("GET", "/v2/locations/main")]);
+  if (me.merchant.id === conn.merchant_id) { console.log("Same test account already. Nothing to borrow."); return; }
+  const sync = d1(`SELECT * FROM sync_state WHERE distributor_id = '${conn.distributor_id}'`);
+  fs.writeFileSync(BACKUP, JSON.stringify({ conn, sync }));
+  const key = await wc.subtle.importKey("raw", Buffer.from(vars.TOKEN_KEY, "base64"), "AES-GCM", false, ["encrypt"]);
+  const iv = wc.getRandomValues(new Uint8Array(12));
+  const enc = await wc.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(vars.SQUARE_SANDBOX_ACCESS_TOKEN));
+  const sealed = `${Buffer.from(iv).toString("base64")}.${Buffer.from(enc).toString("base64")}`;
+  d1(`UPDATE square_connections SET merchant_id = ${sqlText(me.merchant.id)}, location_id = ${sqlText(loc.location.id)},
+        access_token_enc = ${sqlText(sealed)}, refresh_token_enc = ${sqlText(sealed)}, expires_at = '2099-01-01T00:00:00Z', status = 'connected'
+      WHERE distributor_id = ${sqlText(conn.distributor_id)}`);
+  d1(`DELETE FROM sync_state WHERE distributor_id = ${sqlText(conn.distributor_id)}`);
+  console.log("SeneServe now points at the token's test account. Run giveback when the tests are done.");
+}
+async function giveback() {
+  if (!fs.existsSync(BACKUP)) { console.log("Nothing borrowed."); return; }
+  const { conn, sync } = JSON.parse(fs.readFileSync(BACKUP, "utf8"));
+  const cols = Object.keys(conn);
+  d1(`UPDATE square_connections SET ${cols.map((c) => `${c} = ${sqlText(conn[c])}`).join(", ")} WHERE distributor_id = ${sqlText(conn.distributor_id)}`);
+  d1(`DELETE FROM sync_state WHERE distributor_id = ${sqlText(conn.distributor_id)}`);
+  for (const r of sync) {
+    const k = Object.keys(r);
+    d1(`INSERT INTO sync_state (${k.join(", ")}) VALUES (${k.map((c) => sqlText(r[c])).join(", ")})`);
+  }
+  const [now] = d1(`SELECT merchant_id FROM square_connections WHERE distributor_id = ${sqlText(conn.distributor_id)}`);
+  check("the real Square connection is back", now?.merchant_id === conn.merchant_id);
+  fs.unlinkSync(BACKUP);
+}
+
 const [cmd, arg] = process.argv.slice(2);
 try {
   if (cmd === "pull") await pull();
@@ -213,7 +257,9 @@ try {
   else if (cmd === "renew") await renew();
   else if (cmd === "webhooks") await webhooks();
   else if (cmd === "webhooks2") await webhooks2(arg);
-  else console.log("Use: pull | catchup | renew | webhooks | webhooks2 <subscription id>");
+  else if (cmd === "borrow") await borrow();
+  else if (cmd === "giveback") await giveback();
+  else console.log("Use: pull | catchup | renew | webhooks | webhooks2 <subscription id> | borrow | giveback");
 } catch (err) {
   console.log("STOPPED:", err.message);
   failures++;
