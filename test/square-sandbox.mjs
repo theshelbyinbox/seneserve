@@ -98,7 +98,9 @@ async function pull() {
     order_id: paidOrder.id, customer_id: people[0], location_id: location, autocomplete: true });
   const openOrder = (await sq("POST", "/v2/orders", { idempotency_key: `ss-o2-${run}`, order: { location_id: location, customer_id: people[1],
     line_items: [{ catalog_object_id: idOf["#berry"], quantity: "1" }] } })).order;
-  console.log("Made 3 customers, 2 products (3 shades), 1 paid sale and 1 open sale. Syncing into SeneServe...");
+  console.log("Made 3 customers, 2 products (3 shades), 1 paid sale and 1 open sale. Giving Square 20 seconds to index them...");
+  await new Promise((res) => setTimeout(res, 20_000));
+  console.log("Syncing into SeneServe...");
 
   const got = await syncAll();
   console.log("Sync brought in:", got);
@@ -121,6 +123,8 @@ async function pull() {
   check("the open sale came in, not paid yet", !!o2 && !o2.paid_at);
   const again = await syncAll();
   check("syncing again adds nothing twice", again.orders === 0, JSON.stringify(again));
+  const dupes = d1(`SELECT COUNT(*) AS n FROM orders WHERE square_order_id IN ('${paidOrder.id}','${openOrder.id}')`)[0].n;
+  check("each Square sale is in SeneServe exactly once", dupes === 2, `${dupes} rows`);
 }
 
 // ---------- 2. catch-up: the scheduled job ----------

@@ -38,8 +38,12 @@ async function loadRun(ctx: Ctx, resource: Resource): Promise<RunState> {
   if (row?.cursor) {
     try { return JSON.parse(row.cursor) as RunState; } catch { /* start over */ }
   }
-  return { c: null, since: row?.synced_through ?? null, started: new Date().toISOString() };
+  // Square's search can take a little while to see brand new changes, so each run looks back a bit
+  // past the last one. Anything seen twice is recognized and left alone.
+  const since = row?.synced_through ? new Date(Date.parse(row.synced_through) - OVERLAP_MS).toISOString() : null;
+  return { c: null, since, started: new Date().toISOString() };
 }
+const OVERLAP_MS = 30 * 60_000;
 
 async function saveRun(ctx: Ctx, resource: Resource, run: RunState, next: string | null, error: string | null = null) {
   const cursor = next ? JSON.stringify({ ...run, c: next }) : null;
