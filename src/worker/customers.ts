@@ -100,7 +100,7 @@ route("GET", "/api/customers", async (ctx) => {
   }
 
   const rows = await ctx.db.all(
-    `SELECT c.id, c.first_name, c.last_name, c.favorites, c.phone, c.email,
+    `SELECT c.id, c.first_name, c.last_name, c.favorites, c.phone, c.email, c.photo_url,
             (SELECT MAX(o.sold_on) FROM orders o WHERE o.distributor_id = ?1 AND o.customer_id = c.id) AS last_order_on,
             (SELECT oi.name FROM order_items oi JOIN orders o ON o.id = oi.order_id
               WHERE o.distributor_id = ?1 AND o.customer_id = c.id

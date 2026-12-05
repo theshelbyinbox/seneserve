@@ -44,7 +44,10 @@
       <a :href="'/customer?id=' + c.id"
          class="bg-surface-container-lowest border border-outline-variant rounded-xl p-lg lg:p-xl flex items-center justify-between gap-md hover:border-primary">
         <span class="flex items-center gap-md min-w-0">
-          <span class="w-11 h-11 rounded-full bg-surface-container border border-outline-variant text-on-surface flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(c))"></span>
+          <span class="w-11 h-11 rounded-full bg-surface-container border border-outline-variant text-on-surface flex items-center justify-center font-title text-title-md shrink-0 overflow-hidden">
+            <template x-if="c.photo_url"><img :src="c.photo_url" alt="" loading="lazy" class="w-full h-full object-cover"></template>
+            <span x-show="!c.photo_url" x-text="initials(fullName(c))"></span>
+          </span>
           <span class="flex flex-col gap-xs min-w-0">
             <span class="font-title text-title-md truncate" x-text="shortName(c)"></span>
             <span class="text-body-sm text-on-surface-variant truncate"

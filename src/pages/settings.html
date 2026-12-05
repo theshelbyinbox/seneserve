@@ -12,7 +12,20 @@
       <div class="flex flex-col gap-xl">
         <section class="bg-sky-container/65 border border-sky/25 rounded-xl p-xl flex flex-col gap-lg">
           <div class="flex items-center gap-lg">
-            <span class="w-14 h-14 rounded-full bg-primary text-on-primary border border-primary/30 flex items-center justify-center font-display text-headline-md shrink-0" x-text="initials(f.profile.display_name)"></span>
+            <span class="relative shrink-0" x-data="{ menu: false }" @click.outside="menu = false" @keydown.escape="menu = false">
+            <button type="button" @click="$store.me.photo ? (menu = !menu) : choosePhoto()" :disabled="photoBusy" :aria-label="$store.me.photo ? 'Change or remove photo' : 'Add a photo'"
+                    class="w-14 h-14 bg-primary text-on-primary font-display text-headline-md rounded-full border border-primary/30 flex items-center justify-center overflow-hidden relative focus-visible:ring-2 focus-visible:ring-primary">
+              <template x-if="$store.me.photo"><img :src="$store.me.photo" alt="" class="w-full h-full object-cover"></template>
+              <span x-show="!$store.me.photo" x-text="initials(f.profile.display_name)"></span>
+              <span x-show="photoBusy" class="absolute inset-0 bg-primary/40 flex items-center justify-center"><span class="material-symbols-outlined text-[20px] text-on-primary animate-spin" aria-hidden="true">progress_activity</span></span>
+            </button>
+            <span class="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-surface-container-lowest border border-outline-variant text-primary flex items-center justify-center pointer-events-none">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">photo_camera</span></span>
+            <span x-show="menu" x-cloak class="absolute z-20 top-full left-0 mt-sm bg-surface-container-lowest border border-outline-variant rounded-xl shadow-lg p-xs flex flex-col min-w-[180px]">
+              <button type="button" @click="menu = false; choosePhoto()" class="text-left px-md py-sm min-h-11 rounded-lg hover:bg-surface-container font-label text-label-md">Choose a new photo</button>
+              <button type="button" @click="menu = false; removePhoto()" class="text-left px-md py-sm min-h-11 rounded-lg hover:bg-surface-container font-label text-label-md text-on-pink-container">Remove photo</button>
+            </span>
+          </span>
             <div class="flex flex-col gap-xs min-w-0">
               <h2 class="font-title text-title-lg truncate" x-text="f.profile.display_name + (f.profile.business_name ? ' · ' + f.profile.business_name : '')"></h2>
               <p class="text-body-sm text-on-surface-variant truncate" x-text="email"></p>
@@ -115,6 +128,22 @@
 <script>
   function settingsPage() {
     return {
+      photoBusy: false,
+      async choosePhoto() {
+        try {
+          const data = await pickPhoto();
+          if (!data) return;
+          this.photoBusy = true;
+          const r = await api("/me/photo", { method: "PUT", body: { data } });
+          Alpine.store("me").photo = r.photo_url;
+          toast("Your photo is updated.");
+        } catch (e) { toast(e.message); }
+        this.photoBusy = false;
+      },
+      async removePhoto() {
+        try { await api("/me/photo", { method: "DELETE" }); Alpine.store("me").photo = ""; toast("Photo removed."); }
+        catch (e) { toast(e.message); }
+      },
       ready: false, busy: false, error: "", email: "", squareConnected: false, saved: "", miniDollars: "",
       f: { profile: {}, rules: {}, tiers: [], templates: {} },
       zones: [["America/New_York", "Eastern"], ["America/Chicago", "Central"], ["America/Denver", "Mountain"], ["America/Phoenix", "Arizona"],

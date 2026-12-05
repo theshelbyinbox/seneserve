@@ -63,7 +63,10 @@ function shell(active) {
         <p class="font-display italic text-body-sm text-on-primary/75 text-pretty">Warm service builds lasting beauty</p>
       </div>
       <a href="/settings" class="pt-lg border-t border-on-primary/15 flex items-center gap-md px-sm">
-        <span class="w-10 h-10 rounded-full bg-on-primary/15 border border-on-primary/30 flex items-center justify-center font-title text-title-md shrink-0" x-text="$store.me.initials"></span>
+        <span class="w-10 h-10 rounded-full bg-on-primary/15 border border-on-primary/30 flex items-center justify-center font-title text-title-md shrink-0 overflow-hidden">
+          <img x-show="$store.me.photo" :src="$store.me.photo" alt="" class="w-full h-full object-cover">
+          <span x-show="!$store.me.photo" x-text="$store.me.initials"></span>
+        </span>
         <span class="flex flex-col min-w-0">
           <span class="font-title text-title-md truncate" x-text="$store.me.name"></span>
           <span class="font-body text-body-sm text-on-primary/70 truncate" x-text="$store.me.email"></span>
