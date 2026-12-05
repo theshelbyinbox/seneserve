@@ -1,11 +1,160 @@
 <!--meta {"title": "Settings", "nav": "settings"} -->
-<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl">
-  <header class="flex flex-col gap-xs border-b border-outline-variant pb-lg">
+<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl pb-[150px] lg:pb-[110px]" x-data="settingsPage()" x-init="load()">
+  <header class="flex flex-col gap-xs pb-lg border-b border-outline-variant">
     <span class="font-label text-label-md text-primary">More · Settings</span>
     <h1 class="font-display text-display-lg-mobile lg:text-display-lg">Settings</h1>
   </header>
-  <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-sm">
-    <h2 class="font-headline text-headline-md">Coming soon</h2>
-    <p class="text-body-md text-on-surface-variant">Your follow-up rhythm, rules and connections. This screen arrives in piece 4.</p>
-  </section>
+
+  <template x-if="error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" role="alert" x-text="error"></p></template>
+
+  <template x-if="ready">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-xl items-start">
+      <div class="flex flex-col gap-xl">
+        <section class="bg-sky-container/65 border border-sky/25 rounded-xl p-xl flex flex-col gap-lg">
+          <div class="flex items-center gap-lg">
+            <span class="w-14 h-14 rounded-full bg-primary text-on-primary border border-primary/30 flex items-center justify-center font-display text-headline-md shrink-0" x-text="initials(f.profile.display_name)"></span>
+            <div class="flex flex-col gap-xs min-w-0">
+              <h2 class="font-title text-title-lg truncate" x-text="f.profile.display_name + (f.profile.business_name ? ' · ' + f.profile.business_name : '')"></h2>
+              <p class="text-body-sm text-on-surface-variant truncate" x-text="email"></p>
+            </div>
+          </div>
+          <div class="grid sm:grid-cols-2 gap-md">
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Your name</span><input x-model="f.profile.display_name" type="text" class="field"></label>
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Business name</span><input x-model="f.profile.business_name" type="text" class="field"></label>
+          </div>
+          <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Time zone</span>
+            <select x-model="f.profile.timezone" class="field">
+              <template x-for="z in zones" :key="z[0]"><option :value="z[0]" x-text="z[1]" :selected="f.profile.timezone === z[0]"></option></template>
+            </select></label>
+        </section>
+
+        <section class="bg-teal-container/65 border border-teal/25 rounded-xl p-xl flex flex-col gap-md">
+          <h2 class="font-headline text-headline-md">Follow-up rhythm</h2>
+          <p class="text-body-sm text-on-surface-variant">Days after an order. New orders use these; orders already saved keep their dates.</p>
+          <div class="grid grid-cols-3 gap-sm">
+            <template x-for="(k, i) in ['follow_up_1_days', 'follow_up_2_days', 'follow_up_3_days']" :key="k">
+              <label class="bg-surface-container rounded-lg p-md flex flex-col gap-xs">
+                <span class="font-label text-label-md text-on-surface-variant" x-text="['First', 'Second', 'Third'][i]"></span>
+                <input x-model.number="f.rules[k]" type="number" min="1" inputmode="numeric" class="field px-sm py-xs">
+                <span class="text-body-sm text-on-surface-variant" x-text="daysWords(f.rules[k])"></span>
+              </label>
+            </template>
+          </div>
+          <label class="flex items-center justify-between gap-md pt-sm">
+            <span class="flex flex-col"><span class="font-label text-label-md">Win-back after</span><span class="text-body-sm text-on-surface-variant">Days without an order</span></span>
+            <input x-model.number="f.rules.win_back_days" type="number" min="14" inputmode="numeric" class="field w-24">
+          </label>
+        </section>
+
+        <section class="bg-pink-container/65 border border-pink/25 rounded-xl p-xl flex flex-col gap-md">
+          <h2 class="font-headline text-headline-md">Loyalty rules</h2>
+          <div class="grid grid-cols-3 gap-sm">
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Items</span><input x-model.number="f.rules.club_items_needed" type="number" min="1" class="field"></label>
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Percent off</span><input x-model.number="f.rules.club_discount_pct" type="number" min="1" max="100" class="field"></label>
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Months</span><input x-model.number="f.rules.club_months" type="number" min="1" class="field"></label>
+          </div>
+          <p class="text-body-sm text-on-surface-variant" x-text="f.rules.club_items_needed + ' items = ' + f.rules.club_discount_pct + '% off · ' + f.rules.club_months + (f.rules.club_months === 1 ? ' month' : ' months')"></p>
+          <div class="grid grid-cols-2 gap-sm">
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Items discounted more than (%) don't count</span><input x-model.number="f.rules.club_max_item_discount_pct" type="number" min="0" max="100" class="field"></label>
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Minis under ($) don't count</span><input x-model="miniDollars" type="text" inputmode="decimal" class="field"></label>
+          </div>
+        </section>
+      </div>
+
+      <div class="flex flex-col gap-xl">
+        <section id="gift-tiers" class="bg-amber-container/65 border border-amber/25 rounded-xl p-xl flex flex-col gap-md">
+          <h2 class="font-headline text-headline-md">Gift tiers</h2>
+          <template x-for="(t, i) in f.tiers" :key="t.key">
+            <div class="grid grid-cols-[96px_1fr_auto] gap-sm items-center">
+              <label class="relative flex items-center"><span class="sr-only">Order amount</span><span class="absolute left-3 text-on-surface-variant" aria-hidden="true">$</span>
+                <input x-model="t.dollars" type="text" inputmode="decimal" class="field pl-6"></label>
+              <label><span class="sr-only">Gift</span><input x-model="t.gift" type="text" placeholder="Gift" class="field"></label>
+              <button type="button" @click="f.tiers.splice(i, 1)" class="w-9 h-9 rounded-full hover:bg-surface-container flex items-center justify-center" aria-label="Remove tier"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span></button>
+            </div>
+          </template>
+          <button type="button" x-show="f.tiers.length < 8" @click="f.tiers.push({ key: Math.random(), dollars: '', gift: '' })" class="self-start font-label text-label-md text-primary">+ Add a tier</button>
+        </section>
+
+        <section class="bg-sky-container/65 border border-sky/25 rounded-xl p-xl flex flex-col gap-md">
+          <h2 class="font-headline text-headline-md">Message wording</h2>
+          <p class="text-body-sm text-on-surface-variant">Use {first_name}, {product} and {expires_on}, and SeneServe fills them in. You can still change each message before you send it.</p>
+          <template x-for="k in templateKinds" :key="k[0]">
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md" x-text="k[1]"></span>
+              <textarea x-model="f.templates[k[0]]" rows="4" class="field"></textarea></label>
+          </template>
+        </section>
+
+        <section class="bg-surface-container-low border border-outline-variant rounded-xl divide-y divide-outline-variant">
+          <a href="/square" class="p-lg flex items-center justify-between gap-md hover:bg-surface-container rounded-t-xl">
+            <span class="flex items-center gap-md"><span class="w-9 h-9 rounded-full bg-teal-container text-on-teal-container flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">sync</span></span>
+              <span><span class="block font-title text-title-md">Square account</span><span class="block text-body-sm text-on-surface-variant" x-text="squareConnected ? 'Connected' : 'Not connected yet'"></span></span></span>
+            <span class="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">chevron_right</span>
+          </a>
+          <div class="p-lg flex items-center gap-md">
+            <span class="w-9 h-9 rounded-full bg-pink-container text-on-pink-container flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">table_chart</span></span>
+            <span><span class="block font-title text-title-md">Google Sheet backup</span><span class="block text-body-sm text-on-surface-variant">Coming soon</span></span>
+          </div>
+          <div class="p-lg flex items-center gap-md">
+            <span class="w-9 h-9 rounded-full bg-sky-container text-on-sky-container flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">install_mobile</span></span>
+            <span><span class="block font-title text-title-md">Install on phone home screen</span><span class="block text-body-sm text-on-surface-variant">On iPhone, tap Share, then Add to Home Screen</span></span>
+          </div>
+        </section>
+
+        <a href="/cdn-cgi/access/logout" class="w-full bg-surface-container-low border border-outline-variant rounded-full px-xl py-md min-h-12 inline-flex items-center justify-center hover:border-primary font-label text-label-lg">Sign out</a>
+      </div>
+    </div>
+  </template>
+
+  <div x-show="ready" class="fixed inset-x-0 bottom-[76px] lg:bottom-0 lg:left-64 z-10 bg-surface-container-lowest/95 backdrop-blur border-t border-outline-variant">
+    <div class="max-w-5xl px-lg lg:px-3xl py-md flex items-center justify-between gap-md">
+      <span class="text-body-sm text-on-surface-variant" x-text="dirty() ? 'You have changes to save.' : 'Everything is saved.'"></span>
+      <button type="button" @click="save()" :disabled="busy || !dirty()" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-12 font-label text-label-lg disabled:opacity-50" x-text="busy ? 'Saving...' : 'Save changes'"></button>
+    </div>
+  </div>
 </main>
+<script>
+  function settingsPage() {
+    return {
+      ready: false, busy: false, error: "", email: "", squareConnected: false, saved: "", miniDollars: "",
+      f: { profile: {}, rules: {}, tiers: [], templates: {} },
+      zones: [["America/New_York", "Eastern"], ["America/Chicago", "Central"], ["America/Denver", "Mountain"], ["America/Phoenix", "Arizona"],
+              ["America/Los_Angeles", "Pacific"], ["America/Anchorage", "Alaska"], ["Pacific/Honolulu", "Hawaii"]],
+      templateKinds: [["follow_up_1", "First check-in"], ["follow_up_2", "Second check-in"], ["follow_up_3", "Third check-in"],
+                      ["run_out", "Running low"], ["win_back", "Win-back hello"], ["club_earned", "30% earned"], ["club_expiring", "30% expiring soon"]],
+      async load() {
+        try {
+          const d = await api("/settings");
+          this.email = d.email; this.squareConnected = d.squareConnected;
+          this.f = { profile: { business_name: "", ...d.profile }, rules: d.rules, templates: d.templates,
+                     tiers: d.tiers.map((t) => ({ key: t.min_cents, dollars: String(t.min_cents / 100), gift: t.gift })) };
+          this.miniDollars = toDollars(d.rules.club_mini_under_cents);
+          this.saved = JSON.stringify(this.body());
+          this.ready = true;
+          window.addEventListener("beforeunload", (e) => { if (this.dirty()) e.preventDefault(); });
+          if (location.hash) this.$nextTick(() => document.querySelector(location.hash)?.scrollIntoView());
+        } catch (e) { this.error = e.message; }
+      },
+      body() {
+        return { profile: this.f.profile, rules: { ...this.f.rules, club_mini_under_cents: toCents(this.miniDollars) },
+                 tiers: this.f.tiers.map((t) => ({ min_cents: toCents(t.dollars), gift: t.gift })), templates: this.f.templates };
+      },
+      dirty() { return this.ready && JSON.stringify(this.body()) !== this.saved; },
+      daysWords(d) {
+        d = Number(d) || 0;
+        if (d >= 60 && d % 30 === 0) return `${d / 30} months`;
+        if (d >= 7 && d % 7 === 0) return d === 7 ? "1 week" : `${d / 7} weeks`;
+        return d === 1 ? "1 day" : `${d} days`;
+      },
+      async save() {
+        this.busy = true; this.error = "";
+        try {
+          await api("/settings", { method: "PUT", body: this.body() });
+          this.saved = JSON.stringify(this.body());
+          Alpine.store("me").init();
+          toast("Settings saved.");
+        } catch (e) { this.error = e.message; window.scrollTo({ top: 0, behavior: "smooth" }); }
+        this.busy = false;
+      },
+    };
+  }
+</script>

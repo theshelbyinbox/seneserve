@@ -1,11 +1,112 @@
 <!--meta {"title": "Follow-Ups", "nav": "follow-ups"} -->
-<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl">
-  <header class="flex flex-col gap-xs border-b border-outline-variant pb-lg">
-    <span class="font-label text-label-md text-primary">Follow-Ups</span>
+<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl" x-data="followUpsPage()" x-init="load()">
+  <header class="flex flex-col gap-sm pb-lg border-b border-outline-variant">
     <h1 class="font-display text-display-lg-mobile lg:text-display-lg">Follow-Ups</h1>
+    <p class="text-body-sm text-on-surface-variant text-pretty">Your follow-ups stay personal. SeneServe reminds you, you send the message.</p>
   </header>
-  <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-sm">
-    <h2 class="font-headline text-headline-md">Coming soon</h2>
-    <p class="text-body-md text-on-surface-variant">Who would love to hear from you, and a message ready to copy. This screen arrives in piece 4.</p>
+
+  <div role="tablist" aria-label="Follow-up queue" class="grid grid-cols-4 bg-surface-container-low border border-outline-variant rounded-full p-xs lg:max-w-[560px]">
+    <template x-for="t in tabs" :key="t.key">
+      <button type="button" role="tab" :aria-selected="tab === t.key" @click="tab = t.key; load()"
+              :class="tab === t.key ? 'bg-secondary-container text-on-secondary-container' : 'text-on-surface-variant hover:text-on-surface'"
+              class="py-sm px-xs rounded-full text-center font-label text-label-md"
+              x-text="t.label + (t.key !== 'done' && counts[t.key] ? ' (' + counts[t.key] + ')' : '')"></button>
+    </template>
+  </div>
+
+  <template x-if="error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" x-text="error"></p></template>
+
+  <section class="grid grid-cols-1 lg:grid-cols-2 gap-lg items-start" role="tabpanel">
+    <template x-for="(f, i) in items" :key="f.id">
+      <article :class="cardTint(i)" class="border rounded-xl p-xl flex flex-col gap-md">
+        <header class="flex items-start justify-between gap-md">
+          <div class="flex items-center gap-md min-w-0">
+            <span :class="tint(i).avatar" class="w-10 h-10 rounded-full border border-outline-variant flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(f))"></span>
+            <div class="min-w-0">
+              <h2 class="font-title text-title-lg truncate" x-text="shortName(f)"></h2>
+              <p class="text-body-sm text-on-surface-variant" x-text="followUpWhy(f)"></p>
+            </div>
+          </div>
+          <a :href="'/customer?id=' + f.customer_id" class="bg-surface-container-lowest border border-outline-variant rounded-full px-md py-xs font-label text-label-md hover:border-primary shrink-0">Card</a>
+        </header>
+        <p class="font-label text-label-md" :class="tab === 'done' ? 'text-on-surface-variant' : 'text-primary'" x-text="whenText(f)"></p>
+
+        <template x-if="tab !== 'done'">
+          <div class="flex flex-col gap-md">
+            <label class="flex flex-col gap-xs">
+              <span class="font-label text-label-md text-on-surface-variant">Suggested message</span>
+              <textarea x-model="f.message" rows="3" class="field"></textarea>
+            </label>
+            <footer class="flex flex-wrap items-center gap-sm">
+              <button type="button" @click="copyText(f.message)" :class="tint(i).button" class="rounded-full px-lg py-sm min-h-10 font-label text-label-md">Copy Message</button>
+              <a x-show="f.phone" :href="smsLink(f.phone, f.message)" class="bg-surface-container-lowest border border-outline-variant rounded-full px-lg py-sm min-h-10 font-label text-label-md inline-flex items-center hover:border-primary">Text</a>
+              <a x-show="messengerHref(f.messenger_url)" :href="messengerHref(f.messenger_url)" target="_blank" rel="noopener" class="bg-surface-container-lowest border border-outline-variant rounded-full px-lg py-sm min-h-10 font-label text-label-md inline-flex items-center hover:border-primary">Messenger</a>
+              <button type="button" @click="act(f, 'done')" class="bg-surface-container border border-outline-variant rounded-full px-lg py-sm min-h-10 font-label text-label-md hover:border-primary">Mark Done</button>
+              <span class="relative" x-data="{ open: false }" @click.outside="open = false">
+                <button type="button" @click="open = !open" :aria-expanded="open" class="bg-surface-container text-on-surface-variant border border-outline-variant rounded-full px-md py-sm min-h-10 font-label text-label-md">Snooze</button>
+                <span x-show="open" x-cloak class="absolute z-10 bottom-full mb-xs left-0 bg-surface-container-lowest border border-outline-variant rounded-lg shadow-lg p-xs flex flex-col min-w-[140px]">
+                  <template x-for="d in [1, 3, 7, 14]" :key="d">
+                    <button type="button" @click="open = false; act(f, 'snooze', { days: d })" class="text-left px-md py-sm rounded-sm hover:bg-surface-container text-body-sm" x-text="d === 1 ? 'Tomorrow' : d + ' days'"></button>
+                  </template>
+                </span>
+              </span>
+              <button type="button" @click="act(f, 'skip')" class="text-on-surface-variant px-sm py-sm min-h-10 font-label text-label-md hover:text-on-surface">Skip</button>
+            </footer>
+          </div>
+        </template>
+        <template x-if="tab === 'done'">
+          <div class="flex items-center justify-between gap-md">
+            <p class="text-body-md" x-text="f.note || (f.status === 'skipped' ? 'Skipped' : 'Done')"></p>
+            <button type="button" @click="act(f, 'reopen')" class="font-label text-label-md text-primary underline underline-offset-4 shrink-0">Bring back</button>
+          </div>
+        </template>
+      </article>
+    </template>
   </section>
+
+  <template x-if="loaded && !items.length && !error">
+    <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-sm">
+      <h2 class="font-headline text-headline-md" x-text="emptyTitle()"></h2>
+      <p class="text-body-md text-on-surface-variant" x-text="emptyText()"></p>
+    </section>
+  </template>
 </main>
+<script>
+  function followUpsPage() {
+    return {
+      tab: query("tab") || "today", items: [], counts: {}, today: "", loaded: false, error: "",
+      tabs: [{ key: "today", label: "Today" }, { key: "week", label: "This Week" }, { key: "later", label: "Later" }, { key: "done", label: "Done" }],
+      async load() {
+        try {
+          const d = await api(`/follow-ups?tab=${this.tab}`);
+          Object.assign(this, { items: d.items, counts: d.counts, today: d.today, error: "" });
+        } catch (e) { this.error = e.message; }
+        this.loaded = true;
+      },
+      cardTint(i) { return tint(i).card; },
+      whenText(f) {
+        if (this.tab === "done") return (f.status === "skipped" ? "Skipped · " : "Done · ") + fmtDate(f.done_at || f.due_on);
+        if (f.due_on === this.today) return "Today";
+        if (f.due_on < this.today) return "Ready when you are · since " + fmtDate(f.due_on);
+        return "Coming up · " + fmtDate(f.due_on);
+      },
+      async act(f, action, body = {}) {
+        try {
+          await api(`/follow-ups/${f.id}/${action}`, { method: "POST", body });
+          toast(({ done: `Lovely. ${f.first_name}'s check-in is done.`, skip: "Skipped.", reopen: "Brought back.",
+                   snooze: `Snoozed. We'll remind you again in ${body.days === 1 ? "a day" : body.days + " days"}.` })[action]);
+          await this.load();
+        } catch (e) { toast(e.message); }
+      },
+      emptyTitle() {
+        return ({ today: "All caught up for today", week: "Nothing else this week", later: "Nothing further out yet", done: "Nothing finished yet" })[this.tab];
+      },
+      emptyText() {
+        return ({ today: "When a check-in is due, she'll show up here with a message ready for you to make your own.",
+                  week: "Check-ins for the next seven days will appear here.",
+                  later: "Check-ins further ahead will appear here as orders come in.",
+                  done: "Check-ins you finish or skip will be listed here." })[this.tab];
+      },
+    };
+  }
+</script>

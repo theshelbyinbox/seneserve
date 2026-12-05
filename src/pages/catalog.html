@@ -53,7 +53,7 @@
 
   <template x-if="error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" x-text="error"></p></template>
 
-  <section aria-label="Products" class="grid lg:grid-cols-2 gap-md items-stretch">
+  <section aria-label="Products" class="grid grid-cols-1 lg:grid-cols-2 gap-md items-stretch">
     <template x-for="(p, i) in products" :key="p.id">
       <article :class="tint(i).card" class="border rounded-xl p-lg lg:p-xl flex flex-col gap-md">
         <div class="flex items-start justify-between gap-md">

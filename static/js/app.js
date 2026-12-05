@@ -53,10 +53,10 @@ document.addEventListener("alpine:init", () => {
 
 // Soft pastel tints, picked steadily from a name so each person keeps her colour.
 const TINTS = [
-  { card: "bg-sky-container/65 border-sky/25", avatar: "bg-sky-container text-on-sky-container" },
-  { card: "bg-teal-container/65 border-teal/25", avatar: "bg-teal-container text-on-teal-container" },
-  { card: "bg-pink-container/65 border-pink/25", avatar: "bg-pink-container text-on-pink-container" },
-  { card: "bg-amber-container/65 border-amber/25", avatar: "bg-amber-container text-on-amber-container" },
+  { card: "bg-sky-container/65 border-sky/25", avatar: "bg-sky-container text-on-sky-container", button: "bg-sky text-on-sky" },
+  { card: "bg-teal-container/65 border-teal/25", avatar: "bg-teal-container text-on-teal-container", button: "bg-teal text-on-teal" },
+  { card: "bg-pink-container/65 border-pink/25", avatar: "bg-pink-container text-on-pink-container", button: "bg-pink text-on-pink" },
+  { card: "bg-amber-container/65 border-amber/25", avatar: "bg-amber-container text-on-amber-container", button: "bg-amber text-on-amber" },
 ];
 window.tint = (seed) => {
   if (typeof seed === "number") return TINTS[seed % TINTS.length]; // position in a list
@@ -149,3 +149,29 @@ document.addEventListener("alpine:initialized", () => {
   const text = sessionStorage.getItem("flash");
   if (text) { sessionStorage.removeItem("flash"); toast(text); }
 });
+
+/** Copies a message so she can paste it wherever she talks with her customer. */
+window.copyText = async (text, done = "Copied. Send it whenever you're ready.") => {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const t = document.createElement("textarea");
+    t.value = text; t.style.position = "fixed"; t.style.opacity = "0";
+    document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove();
+  }
+  toast(done);
+};
+/** Opens her phone's Messages app with the note filled in (she still presses Send). */
+window.smsLink = (phone, body) => (phone ? `sms:${phone.replace(/[^\d+]/g, "")}?&body=${encodeURIComponent(body || "")}` : "");
+window.messengerHref = (m) => (m && /^https?:\/\//.test(m) ? m : "");
+
+window.FOLLOW_UP_WHY = {
+  follow_up_1: (f) => `First check-in after her ${f.product || "order"}`,
+  follow_up_2: (f) => `About a month with her ${f.product || "order"}`,
+  follow_up_3: (f) => `A few months since her ${f.product || "order"}`,
+  run_out: (f) => `Her ${f.product || "product"} may be running low`,
+  win_back: () => "A gentle hello",
+  club: () => "Tell her about her 30% off",
+  birthday: () => "Her birthday",
+};
+window.followUpWhy = (f) => (FOLLOW_UP_WHY[f.kind] || (() => "Check-in"))(f);

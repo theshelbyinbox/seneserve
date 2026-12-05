@@ -1,11 +1,123 @@
 <!--meta {"title": "30% Club", "nav": "club"} -->
-<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl">
-  <header class="flex flex-col gap-xs border-b border-outline-variant pb-lg">
+<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl" x-data="clubPage()" x-init="load()">
+  <header class="flex flex-col gap-xs pb-lg border-b border-outline-variant">
     <span class="font-label text-label-md text-primary">More · Loyalty</span>
     <h1 class="font-display text-display-lg-mobile lg:text-display-lg">30% Club</h1>
   </header>
-  <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-sm">
-    <h2 class="font-headline text-headline-md">Coming soon</h2>
-    <p class="text-body-md text-on-surface-variant">Progress toward 30% off and rewards ready to share. This screen arrives in piece 4.</p>
+
+  <section class="bg-sky-container/65 border border-sky/25 rounded-xl p-xl flex flex-col gap-sm">
+    <h2 class="font-title text-title-md">How it works</h2>
+    <p class="text-body-md text-on-surface-variant text-pretty"
+       x-text="rule.needed + ' qualifying items earns ' + rule.pct + '% off one order, good for ' + (rule.months === 2 ? 'two full months' : rule.months + ' months') + ' after the date earned. You can change this in Settings.'"></p>
   </section>
+
+  <template x-if="error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" x-text="error"></p></template>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-xl items-start">
+    <div class="flex flex-col gap-xl">
+      <section class="flex flex-col gap-md">
+        <div class="flex items-baseline justify-between gap-md">
+          <h2 class="font-headline text-headline-md">Ready to share</h2>
+          <span class="font-label text-label-md text-on-surface-variant" x-text="ready.length === 1 ? '1 customer' : ready.length + ' customers'"></span>
+        </div>
+        <template x-for="(r, i) in ready" :key="r.id">
+          <article :class="tint(i).card" class="border rounded-xl p-lg flex flex-col gap-md">
+            <div class="flex items-start justify-between gap-md">
+              <a :href="'/customer?id=' + r.customer_id" class="flex items-center gap-md min-w-0 hover:opacity-80">
+                <span :class="tint(i).avatar" class="w-10 h-10 rounded-full border border-outline-variant flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(r))"></span>
+                <span class="min-w-0">
+                  <span class="block font-title text-title-md truncate" x-text="shortName(r)"></span>
+                  <span class="block text-body-sm text-on-surface-variant" x-text="'Earned ' + fmtDate(r.earned_on) + ' · Expires ' + fmtDate(r.expires_on, true)"></span>
+                </span>
+              </a>
+              <span class="font-label text-label-md bg-pink-container text-on-pink-container rounded-full px-md py-xs shrink-0">Not Notified</span>
+            </div>
+            <label><span class="sr-only">Message</span><textarea x-model="r.message" rows="3" class="field"></textarea></label>
+            <button type="button" @click="share(r)" class="w-full bg-pink text-on-pink rounded-full px-md py-sm min-h-10 font-label text-label-md">Copy "You earned it" &amp; Mark Notified</button>
+            <div class="flex gap-sm justify-between">
+              <a x-show="r.phone" :href="smsLink(r.phone, r.message)" @click="markNotified(r, true)" class="font-label text-label-md text-primary underline underline-offset-4">Text it instead</a>
+              <button type="button" @click="archive(r)" class="font-label text-label-md text-on-surface-variant hover:text-on-surface ml-auto">Archive</button>
+            </div>
+          </article>
+        </template>
+        <p x-show="loaded && !ready.length" class="bg-surface-container-low border border-outline-variant rounded-xl p-lg text-body-md text-on-surface-variant">No new rewards right now. When someone reaches <span x-text="rule.needed"></span> items, she'll show up here.</p>
+      </section>
+
+      <section x-show="expiring.length" class="flex flex-col gap-md">
+        <h2 class="font-headline text-headline-md">Expiring soon</h2>
+        <template x-for="r in expiring" :key="r.id">
+          <div class="bg-teal-container/65 border border-teal/25 rounded-xl p-lg flex flex-col gap-sm">
+            <div class="flex items-center justify-between gap-md">
+              <a :href="'/customer?id=' + r.customer_id" class="min-w-0 hover:opacity-80">
+                <span class="block font-title text-title-md truncate" x-text="shortName(r)"></span>
+                <span class="block text-body-sm text-on-surface-variant" x-text="'Earned ' + fmtDate(r.earned_on) + ' · Expires ' + fmtDate(r.expires_on, true)"></span>
+              </a>
+              <button type="button" @click="copyText(r.message, 'Copied a gentle nudge. Send it whenever you\'re ready.')" class="bg-warning-container text-on-warning-container rounded-full px-md py-xs min-h-9 font-label text-label-md shrink-0">Gentle nudge</button>
+            </div>
+          </div>
+        </template>
+      </section>
+    </div>
+
+    <div class="flex flex-col gap-xl">
+      <section class="flex flex-col gap-md">
+        <h2 class="font-headline text-headline-md">Notified</h2>
+        <template x-for="r in notified" :key="r.id">
+          <div class="bg-sky-container/65 border border-sky/25 rounded-xl p-lg flex items-center justify-between gap-md">
+            <a :href="'/customer?id=' + r.customer_id" class="min-w-0 hover:opacity-80">
+              <span class="block font-title text-title-md truncate" x-text="shortName(r)"></span>
+              <span class="block text-body-sm text-on-surface-variant" x-text="'Earned ' + fmtDate(r.earned_on) + ' · Expires ' + fmtDate(r.expires_on, true)"></span>
+            </a>
+            <span class="font-label text-label-md bg-surface-container border border-outline-variant rounded-full px-md py-xs shrink-0">Notified</span>
+          </div>
+        </template>
+        <p x-show="loaded && !notified.length" class="text-body-sm text-on-surface-variant">No one is waiting to use a reward.</p>
+      </section>
+
+      <section class="flex flex-col gap-md">
+        <h2 class="font-headline text-headline-md">Used &amp; Archive</h2>
+        <div x-show="past.length" class="bg-pink-container/65 border border-pink/25 rounded-xl divide-y divide-outline-variant">
+          <template x-for="r in past" :key="r.id">
+            <div class="p-lg flex items-center justify-between gap-md">
+              <a :href="'/customer?id=' + r.customer_id" class="min-w-0 hover:opacity-80">
+                <span class="block font-title text-title-md truncate" x-text="shortName(r)"></span>
+                <span class="block text-body-sm text-on-surface-variant" x-text="r.status === 'used' ? 'Used ' + fmtDate(r.used_on, true) : 'Ended ' + fmtDate(r.expires_on < today ? r.expires_on : today, true)"></span>
+              </a>
+              <span class="flex items-center gap-sm shrink-0">
+                <button x-show="r.status === 'archive' && r.expires_on >= today" type="button" @click="restore(r)" class="font-label text-label-md text-primary underline underline-offset-4">Restore</button>
+                <span :class="r.status === 'used' ? 'bg-tertiary-container text-on-tertiary-container' : 'bg-surface-container text-on-surface-variant'"
+                      class="font-label text-label-md rounded-full px-md py-xs" x-text="r.status === 'used' ? 'Used' : 'Archive'"></span>
+              </span>
+            </div>
+          </template>
+        </div>
+        <p x-show="loaded && !past.length" class="text-body-sm text-on-surface-variant">Used and expired rewards will be kept here.</p>
+      </section>
+    </div>
+  </div>
 </main>
+<script>
+  function clubPage() {
+    return {
+      ready: [], notified: [], expiring: [], past: [], today: "", rule: { needed: 10, pct: 30, months: 2 }, loaded: false, error: "",
+      async load() {
+        try { Object.assign(this, await api("/club"), { error: "" }); } catch (e) { this.error = e.message; }
+        this.loaded = true;
+      },
+      async markNotified(r, quiet = false) {
+        try { await api(`/club/${r.id}/notified`, { method: "POST" }); if (!quiet) await this.load(); else setTimeout(() => this.load(), 500); }
+        catch (e) { toast(e.message); }
+      },
+      async share(r) {
+        await copyText(r.message, `Copied. ${r.first_name} is marked Notified.`);
+        await this.markNotified(r);
+      },
+      async archive(r) {
+        try { await api(`/club/${r.id}/archive`, { method: "POST" }); toast("Moved to Archive."); await this.load(); } catch (e) { toast(e.message); }
+      },
+      async restore(r) {
+        try { await api(`/club/${r.id}/restore`, { method: "POST" }); toast("Restored."); await this.load(); } catch (e) { toast(e.message); }
+      },
+    };
+  }
+</script>

@@ -79,3 +79,14 @@ UPDATE orders SET number = (
   SELECT n FROM (SELECT id, 1000 + ROW_NUMBER() OVER (PARTITION BY distributor_id ORDER BY sold_on, created_at, id) AS n FROM orders) x
    WHERE x.id = orders.id)
  WHERE number IS NULL;
+
+-- Piece 4 samples: a few more check-ins, a gift and box ideas.
+INSERT OR IGNORE INTO follow_ups (id, distributor_id, customer_id, order_id, product_id, kind, due_on) VALUES
+  ('fu_3', 'dist_mandy', 'cus_rachel', 'ord_r1', NULL, 'follow_up_2', '2026-12-04'),
+  ('fu_4', 'dist_mandy', 'cus_claire', 'ord_c2', 'prd_moca', 'run_out', '2026-12-09'),
+  ('fu_5', 'dist_mandy', 'cus_claire', 'ord_c1', NULL, 'follow_up_2', '2026-12-28');
+INSERT OR IGNORE INTO gift_awards (id, distributor_id, order_id, customer_id, tier_cents, gift) VALUES
+  ('ga_c1', 'dist_mandy', 'ord_c1', 'cus_claire', 5000, 'Satin lip balm mini and a sample trio');
+INSERT OR IGNORE INTO box_ideas (id, distributor_id, customer_id, idea, status) VALUES
+  ('bx_1', 'dist_mandy', 'cus_claire', 'Rose neutral morning kit and a handwritten card', 'planning'),
+  ('bx_2', 'dist_mandy', 'cus_rachel', 'Cozy eye and glow duo box', 'ready');
