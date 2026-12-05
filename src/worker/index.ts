@@ -4,6 +4,7 @@ import { whoIsThis } from "./auth";
 import { Scoped } from "./db";
 import { route, match } from "./router";
 import "./customers";
+import "./photos";
 import "./catalog";
 import "./orders";
 import "./care";

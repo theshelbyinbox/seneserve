@@ -35,6 +35,7 @@ document.addEventListener("alpine:init", () => {
     email: "",
     businessName: "",
     initials: "",
+    photo: "",
     async init() {
       try {
         const me = await api("/me");
@@ -42,6 +43,7 @@ document.addEventListener("alpine:init", () => {
         this.businessName = me.distributor?.business_name || "";
         this.email = me.email;
         this.initials = initials(this.name);
+        this.photo = me.distributor?.photo_url || "";
       } catch (e) {
         this.error = e.message;
       } finally {
@@ -175,3 +177,29 @@ window.FOLLOW_UP_WHY = {
   birthday: () => "Her birthday",
 };
 window.followUpWhy = (f) => (FOLLOW_UP_WHY[f.kind] || (() => "Check-in"))(f);
+
+/**
+ * Lets her choose a photo, then crops it to the middle square and shrinks it to 320 px,
+ * so it uploads fast and stays small. Resolves to a JPEG data URL, or null if she cancels.
+ */
+window.pickPhoto = () => new Promise((resolve, reject) => {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "image/*";
+  input.addEventListener("change", async () => {
+    const file = input.files && input.files[0];
+    if (!file) return resolve(null);
+    try {
+      const bitmap = await createImageBitmap(file);
+      const side = Math.min(bitmap.width, bitmap.height);
+      const size = Math.min(320, side);
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = size;
+      canvas.getContext("2d").drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, size, size);
+      resolve(canvas.toDataURL("image/jpeg", 0.85));
+    } catch {
+      reject(new Error("That photo couldn't be opened. Please try a JPEG or PNG."));
+    }
+  });
+  input.click();
+});
