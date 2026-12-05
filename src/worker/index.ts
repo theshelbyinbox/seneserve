@@ -8,6 +8,7 @@ import "./catalog";
 import "./orders";
 import "./care";
 import "./rewards";
+import "./imports";
 
 route("GET", "/api/me", async ({ db, member }) => {
   const d = await db.first<{ display_name: string; business_name: string | null; photo_url: string | null; timezone: string }>(

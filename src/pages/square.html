@@ -1,11 +1,280 @@
 <!--meta {"title": "Square Sync", "nav": "square"} -->
-<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl">
+<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl" x-data="importPage()" x-init="load()">
   <header class="flex flex-col gap-xs border-b border-outline-variant pb-lg">
     <span class="font-label text-label-md text-primary">More · Square</span>
     <h1 class="font-display text-display-lg-mobile lg:text-display-lg">Square Sync</h1>
+    <p class="text-body-md text-on-surface-variant text-pretty">Bring past sales in so loyalty counts and follow-up dates start out right.</p>
   </header>
-  <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-sm">
-    <h2 class="font-headline text-headline-md">Coming soon</h2>
-    <p class="text-body-md text-on-surface-variant">Connect Square, or import a CSV. This screen arrives in piece 6.</p>
+
+  <!-- Live sync arrives with the Square piece -->
+  <section class="bg-teal-container/60 border border-teal/25 rounded-xl p-xl flex flex-col lg:flex-row lg:items-center justify-between gap-lg">
+    <div class="flex items-start gap-md">
+      <span class="w-11 h-11 rounded-full bg-teal-container text-on-teal-container flex items-center justify-center shrink-0">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">sync</span>
+      </span>
+      <div class="flex flex-col gap-xs">
+        <h2 class="font-title text-title-lg">Live Square Sync</h2>
+        <p class="text-body-sm text-on-surface-variant text-pretty" x-show="!squareConnected">Not connected yet. Once it is, new sales and paid invoices come in on their own.</p>
+        <p class="text-body-sm text-on-surface-variant text-pretty" x-show="squareConnected" x-cloak>Connected. New sales come in on their own.</p>
+      </div>
+    </div>
+    <span class="font-label text-label-md bg-surface-container-lowest border border-outline-variant rounded-full px-lg py-sm self-start lg:self-auto"
+          x-text="squareConnected ? 'Connected' : 'Coming soon'"></span>
+  </section>
+
+  <!-- Step 1: choose the file -->
+  <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-lg" x-show="stage === 'pick'">
+    <div class="flex flex-col gap-xs">
+      <h2 class="font-headline text-headline-md">Import from a Square CSV</h2>
+      <p class="text-body-md text-on-surface-variant text-pretty">In Square, go to Reports, then Item Sales, pick your dates and export the item detail CSV. Orders you've already brought in are skipped, so it's safe to import the same months twice.</p>
+    </div>
+    <label class="border-2 border-dashed rounded-xl p-2xl flex flex-col items-center justify-center gap-sm text-center cursor-pointer transition-colors"
+           :class="dragging ? 'border-primary bg-surface-container' : 'border-outline-variant hover:border-primary'"
+           @dragover.prevent="dragging = true" @dragleave="dragging = false" @drop.prevent="dragging = false; readFile($event.dataTransfer.files[0])">
+      <span class="material-symbols-outlined text-[32px] text-primary" aria-hidden="true">upload_file</span>
+      <span class="font-title text-title-md" x-text="reading ? 'Reading...' : 'Choose a CSV file'"></span>
+      <span class="text-body-sm text-on-surface-variant">or drop it here</span>
+      <input type="file" accept=".csv,text/csv" class="sr-only" @change="readFile($event.target.files[0]); $event.target.value = ''">
+    </label>
+    <p x-show="error" x-text="error" class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" role="alert"></p>
+  </section>
+
+  <!-- Step 2: check what we found and match products -->
+  <section class="flex flex-col gap-lg" x-show="stage === 'review'" x-cloak>
+    <div class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-md">
+      <div class="flex items-start justify-between gap-md">
+        <div class="flex flex-col gap-xs min-w-0">
+          <span class="font-label text-label-md text-on-surface-variant truncate" x-text="filename"></span>
+          <h2 class="font-headline text-headline-md" x-text="plural(orders.length, 'order') + ' found'"></h2>
+        </div>
+        <button type="button" @click="reset()" class="font-label text-label-md text-primary underline underline-offset-4 min-h-11 shrink-0">Choose another</button>
+      </div>
+      <dl class="grid grid-cols-2 lg:grid-cols-4 gap-md">
+        <div class="flex flex-col"><dt class="font-label text-label-md text-on-surface-variant">Dates</dt><dd class="text-body-md" x-text="range"></dd></div>
+        <div class="flex flex-col"><dt class="font-label text-label-md text-on-surface-variant">Customers</dt><dd class="text-body-md tabular-nums" x-text="people"></dd></div>
+        <div class="flex flex-col"><dt class="font-label text-label-md text-on-surface-variant">Items</dt><dd class="text-body-md tabular-nums" x-text="itemCount"></dd></div>
+        <div class="flex flex-col"><dt class="font-label text-label-md text-on-surface-variant">Left out</dt><dd class="text-body-md tabular-nums" x-text="leftOut"></dd></div>
+      </dl>
+      <p class="text-body-sm text-on-surface-variant text-pretty" x-show="leftOutWhy" x-text="leftOutWhy"></p>
+    </div>
+
+    <div class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-md" x-show="unmatched.length">
+      <div class="flex flex-col gap-xs">
+        <h2 class="font-title text-title-lg">Match products</h2>
+        <p class="text-body-sm text-on-surface-variant text-pretty">These names aren't in your catalog yet. Pick the product each one is, or add it as a new one.</p>
+      </div>
+      <ul class="flex flex-col divide-y divide-outline-variant">
+        <template x-for="u in unmatched" :key="u.name">
+          <li class="py-md flex flex-col lg:flex-row lg:items-center justify-between gap-sm">
+            <div class="flex flex-col min-w-0">
+              <span class="font-title text-title-md text-pretty" x-text="u.name"></span>
+              <span class="text-body-sm text-on-surface-variant" x-text="(u.sku ? 'SKU ' + u.sku + ' · ' : '') + plural(u.count, 'sale')"></span>
+            </div>
+            <label class="lg:w-72 shrink-0">
+              <span class="sr-only" x-text="'Product for ' + u.name"></span>
+              <select x-model="u.match" class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-md py-sm text-body-md focus:border-primary focus:ring-0">
+                <option value="">Add to my catalog</option>
+                <template x-for="p in products" :key="p.id"><option :value="p.id" x-text="p.master_name"></option></template>
+              </select>
+            </label>
+          </li>
+        </template>
+      </ul>
+    </div>
+
+    <div class="flex flex-col lg:flex-row lg:items-center gap-md">
+      <button type="button" @click="run()" :disabled="!orders.length"
+              class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 inline-flex items-center justify-center gap-xs hover:opacity-90 disabled:opacity-50">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
+        <span class="font-label text-label-md" x-text="'Import ' + plural(orders.length, 'order')"></span>
+      </button>
+      <p class="text-body-sm text-on-surface-variant text-pretty">They're saved as paid and delivered on the day of the sale.</p>
+    </div>
+  </section>
+
+  <!-- Step 3: importing, then the summary -->
+  <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-md" x-show="stage === 'running' || stage === 'done'" x-cloak aria-live="polite">
+    <template x-if="stage === 'running'">
+      <div class="flex flex-col gap-md">
+        <h2 class="font-headline text-headline-md">Bringing your orders in...</h2>
+        <div class="h-2 rounded-full bg-surface-container-high overflow-hidden">
+          <div class="h-full bg-primary transition-all" :style="`width: ${Math.round(100 * done / Math.max(1, orders.length))}%`"></div>
+        </div>
+        <p class="text-body-sm text-on-surface-variant tabular-nums" x-text="done + ' of ' + orders.length + '. You can keep this page open while it works.'"></p>
+      </div>
+    </template>
+    <template x-if="stage === 'done'">
+      <div class="flex flex-col gap-md">
+        <div class="flex items-start gap-md">
+          <span class="w-11 h-11 rounded-full bg-teal-container text-on-teal-container flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">check</span>
+          </span>
+          <div class="flex flex-col gap-xs">
+            <h2 class="font-headline text-headline-md" x-text="plural(totals.added, 'order') + ' added'"></h2>
+            <p class="text-body-md text-on-surface-variant" x-text="totals.added ? 'Loyalty counts and follow-up dates are updated.' : 'Nothing new in this file. Everything in it is already here.'"></p>
+          </div>
+        </div>
+        <ul class="text-body-md flex flex-col gap-xs">
+          <li x-show="totals.skipped" x-text="plural(totals.skipped, 'order') + ' skipped because they were already here or incomplete'"></li>
+          <li x-show="totals.customersAdded" x-text="plural(totals.customersAdded, 'new customer')"></li>
+          <li x-show="totals.productsAdded" x-text="plural(totals.productsAdded, 'new product') + ' in your catalog'"></li>
+          <li x-show="totals.rewardsEarned" x-text="plural(totals.rewardsEarned, '30% Club reward') + ' earned along the way'"></li>
+        </ul>
+        <details x-show="problems.length" class="bg-pink-container/60 rounded-xl p-lg">
+          <summary class="font-label text-label-md cursor-pointer" x-text="plural(problems.length, 'order') + ' couldn\'t be saved'"></summary>
+          <ul class="mt-sm text-body-sm flex flex-col gap-xs"><template x-for="p in problems"><li x-text="p"></li></template></ul>
+        </details>
+        <p x-show="error" x-text="error" class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" role="alert"></p>
+        <div class="flex flex-wrap gap-sm">
+          <a href="/orders" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 inline-flex items-center font-label text-label-md hover:opacity-90">See orders</a>
+          <button type="button" @click="reset()" class="border border-outline-variant rounded-full px-xl py-sm min-h-11 font-label text-label-md hover:border-primary">Import another file</button>
+        </div>
+      </div>
+    </template>
+  </section>
+
+  <!-- History -->
+  <section class="flex flex-col gap-md" x-show="history.length" x-cloak>
+    <h2 class="font-title text-title-lg">Import history</h2>
+    <ul class="bg-surface-container-low border border-outline-variant rounded-xl divide-y divide-outline-variant">
+      <template x-for="h in history" :key="h.id">
+        <li class="p-lg flex items-center justify-between gap-md">
+          <div class="flex flex-col min-w-0">
+            <span class="font-title text-title-md truncate" x-text="h.filename || (h.kind === 'sheet' ? 'Spreadsheet' : 'Square CSV')"></span>
+            <span class="text-body-sm text-on-surface-variant" x-text="fmtDate(h.created_at.slice(0, 10), true) + ' · ' + (h.kind === 'sheet' ? 'Spreadsheet' : 'Square CSV')"></span>
+          </div>
+          <span class="text-body-sm text-on-surface-variant tabular-nums shrink-0" x-text="h.rows_added + ' added' + (h.rows_skipped ? ', ' + h.rows_skipped + ' skipped' : '')"></span>
+        </li>
+      </template>
+    </ul>
   </section>
 </main>
+
+<script>
+  function importPage() {
+    const key = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    // Square exports dates as 2024-10-01 or 10/01/2024.
+    const isoDate = (s) => {
+      const t = String(s || "").trim();
+      let m = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+      m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+      if (m) return `${m[3].length === 2 ? "20" + m[3] : m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
+      return null;
+    };
+    return {
+      stage: "pick", reading: false, dragging: false, error: "",
+      squareConnected: false, batch: 6, products: [], history: [],
+      filename: "", orders: [], unmatched: [], skippedRows: { refund: 0, noCustomer: 0, other: 0 },
+      done: 0, totals: {}, problems: [],
+
+      plural: (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`,
+      get people() { return new Set(this.orders.map((o) => key(o.square_customer_id || o.customer_name))).size; },
+      get itemCount() { return this.orders.reduce((n, o) => n + o.items.reduce((m, l) => m + l.quantity, 0), 0); },
+      get range() {
+        if (!this.orders.length) return "-";
+        const a = this.orders[0].sold_on, b = this.orders[this.orders.length - 1].sold_on;
+        return a === b ? fmtDate(a, true) : `${fmtDate(a, true)} to ${fmtDate(b, true)}`;
+      },
+      get leftOut() { const s = this.skippedRows; return s.refund + s.noCustomer + s.other; },
+      get leftOutWhy() {
+        const s = this.skippedRows, bits = [];
+        if (s.noCustomer) bits.push(`${this.plural(s.noCustomer, "row")} with no customer name`);
+        if (s.refund) bits.push(`${this.plural(s.refund, "refund")}`);
+        if (s.other) bits.push(`${this.plural(s.other, "row")} without a date or item`);
+        return bits.length ? `Left out: ${bits.join(", ")}.` : "";
+      },
+
+      async load() {
+        try {
+          const r = await api("/import/history");
+          Object.assign(this, { history: r.history, products: r.products, squareConnected: r.squareConnected, batch: r.batch });
+        } catch (e) { this.error = e.message; }
+      },
+      reset() {
+        Object.assign(this, { stage: "pick", error: "", filename: "", orders: [], unmatched: [], done: 0, totals: {}, problems: [],
+                              skippedRows: { refund: 0, noCustomer: 0, other: 0 } });
+      },
+
+      async readFile(file) {
+        if (!file) return;
+        this.error = ""; this.reading = true;
+        try {
+          const rows = parseCsv(await file.text());
+          const headAt = rows.findIndex((r) => r.some((c) => c.trim().toLowerCase() === "transaction id"));
+          if (headAt < 0) throw new Error("This doesn't look like Square's Item Sales export. It needs a Transaction ID column.");
+          const head = rows[headAt].map((h) => h.trim().toLowerCase());
+          const col = (...names) => head.findIndex((h) => names.includes(h));
+          const at = {
+            date: col("date"), item: col("item"), variation: col("price point name", "variation name", "variation"),
+            qty: col("qty", "quantity"), sku: col("sku"), gross: col("gross sales"), discounts: col("discounts"),
+            txn: col("transaction id"), customerId: col("customer id"), customer: col("customer name"), event: col("event type"),
+          };
+          if (at.date < 0 || at.item < 0 || at.gross < 0) throw new Error("We couldn't find the Date, Item and Gross Sales columns in that file.");
+          const get = (r, i) => (i >= 0 ? (r[i] || "").trim() : "");
+
+          const skipped = { refund: 0, noCustomer: 0, other: 0 };
+          const byTxn = new Map();
+          for (const r of rows.slice(headAt + 1)) {
+            const qty = parseFloat(get(r, at.qty) || "1");
+            if (/refund/i.test(get(r, at.event)) || qty < 0) { skipped.refund++; continue; }
+            const sold_on = isoDate(get(r, at.date)), item = get(r, at.item);
+            if (!sold_on || !item) { skipped.other++; continue; }
+            const who = get(r, at.customer);
+            if (!who) { skipped.noCustomer++; continue; }
+            const variation = get(r, at.variation);
+            const name = variation && !/^regular$/i.test(variation) ? `${item} ${variation}` : item;
+            const quantity = Math.max(1, Math.round(qty) || 1);
+            const gross = Math.abs(toCents(get(r, at.gross)));
+            const txn = get(r, at.txn) || `${sold_on}:${key(who)}`;
+            if (!byTxn.has(txn)) byTxn.set(txn, { key: `square:${txn}`, customer_name: who, square_customer_id: get(r, at.customerId) || undefined, sold_on, items: [] });
+            byTxn.get(txn).items.push({ name, sku: get(r, at.sku) || undefined, quantity,
+                                        unit_price_cents: Math.round(gross / quantity), discount_cents: Math.min(gross, Math.abs(toCents(get(r, at.discounts)))) });
+          }
+          const orders = [...byTxn.values()].sort((a, b) => a.sold_on.localeCompare(b.sold_on));
+          if (!orders.length) throw new Error("We didn't find any sales with a customer name in that file.");
+
+          // Which names aren't in the catalog yet?
+          const known = new Map();
+          for (const p of this.products) {
+            for (const n of [p.master_name, p.square_name, p.senegence_name]) if (n) known.set("n:" + key(n), p.id);
+            if (p.sku) known.set("s:" + p.sku.toLowerCase(), p.id);
+          }
+          const unmatched = new Map();
+          for (const o of orders) for (const l of o.items) {
+            if ((l.sku && known.has("s:" + l.sku.toLowerCase())) || known.has("n:" + key(l.name))) continue;
+            const u = unmatched.get(key(l.name)) || { name: l.name, sku: l.sku, count: 0, match: "" };
+            u.count++;
+            unmatched.set(key(l.name), u);
+          }
+          Object.assign(this, { filename: file.name, orders, skippedRows: skipped,
+                                unmatched: [...unmatched.values()].sort((a, b) => b.count - a.count), stage: "review" });
+        } catch (e) { this.error = e.message; }
+        this.reading = false;
+      },
+
+      async run() {
+        const chosen = new Map(this.unmatched.filter((u) => u.match).map((u) => [key(u.name), u.match]));
+        const orders = this.orders.map((o) => ({ ...o, items: o.items.map((l) => ({ ...l, product_id: chosen.get(key(l.name)) || undefined })) }));
+        this.stage = "running"; this.done = 0; this.error = "";
+        this.totals = { added: 0, skipped: 0, customersAdded: 0, productsAdded: 0, rewardsEarned: 0 };
+        this.problems = [];
+        try {
+          for (let i = 0; i < orders.length; i += this.batch) {
+            const r = await api("/import/orders", { method: "POST", body: { kind: "square_csv", add_missing_products: true, orders: orders.slice(i, i + this.batch) } });
+            for (const k of Object.keys(this.totals)) this.totals[k] += r[k];
+            this.problems.push(...r.problems);
+            this.done = Math.min(i + this.batch, orders.length);
+          }
+        } catch (e) {
+          this.error = `We stopped after ${this.done} orders: ${e.message} Importing the same file again picks up where it left off.`;
+        }
+        try {
+          await api("/import/finish", { method: "POST", body: { kind: "square_csv", filename: this.filename, added: this.totals.added, skipped: this.totals.skipped } });
+        } catch {}
+        this.stage = "done";
+        await this.load();
+      },
+    };
+  }
+</script>

@@ -2,8 +2,8 @@ import { route, readJson, type Ctx } from "./router";
 import { json, HttpError } from "./http";
 import { newId } from "./db";
 import { addDays, addMonths, isDate } from "./dates";
-import { loadSettings, qualifies } from "./settings";
-import { productsById, CATEGORIES } from "./catalog";
+import { loadSettings, qualifies, type Settings } from "./settings";
+import { productsById, CATEGORIES, type Product } from "./catalog";
 
 // The five steps, in order. Each is a date column so steps can be ticked one at a time or in bulk.
 export const STEPS = [
@@ -116,8 +116,16 @@ route("GET", "/api/orders/:id", async (ctx) => {
   });
 });
 
-interface LineIn { product_id?: string | null; name?: string; quantity?: number; unit_price_cents?: number }
-interface OrderIn {
+export interface LineIn {
+  product_id?: string | null;
+  name?: string;
+  quantity?: number;
+  unit_price_cents?: number;
+  /** Imports only: a discount already given on this line, and her own 30% Club tick from the old sheet. */
+  discount_cents?: number;
+  club_qualifying?: boolean;
+}
+export interface OrderIn {
   customer_id?: string;
   sold_on?: string;
   items?: LineIn[];
@@ -130,11 +138,23 @@ interface OrderIn {
   mark_invoiced?: boolean;
   notes?: string;
 }
+export interface SaveOptions {
+  /** app | square | csv | sheet_import */
+  source?: string;
+  /** Square transaction or sheet key, so the same order is never imported twice. */
+  externalId?: string | null;
+  /** Past sales: every step and Paid are set to the sale date. */
+  historical?: boolean;
+  /** Old sales: a line discounted by about the 30% Club percent used her open reward. */
+  detectRewardUse?: boolean;
+  products?: Map<string, Product>;
+}
 
-// POST /api/orders  saves a New Order, then works out the 30% Club, follow-ups and gift in the same save.
-route("POST", "/api/orders", async (ctx) => {
-  const body = await readJson<OrderIn>(ctx.request);
-  const s = await loadSettings(ctx);
+/**
+ * Saves one order and everything that follows from it in a single batch:
+ * the 30% Club rule per line, a reward earned or used, follow-ups, and the gift.
+ */
+export async function saveOrder(ctx: Ctx, s: Settings, body: OrderIn, opts: SaveOptions = {}) {
   const soldOn = isDate(body.sold_on) ? body.sold_on : s.today;
   if (soldOn > addDays(s.today, 1)) throw new HttpError(400, "The order date can't be in the future.");
 
@@ -146,18 +166,19 @@ route("POST", "/api/orders", async (ctx) => {
   const rawItems = Array.isArray(body.items) ? body.items : [];
   if (!rawItems.length) throw new HttpError(400, "Add at least one product to the order.");
   if (rawItems.length > 60) throw new HttpError(400, "That's a lot of lines! Please keep an order under 60.");
-  const products = await productsById(ctx, rawItems.map((i) => i.product_id ?? ""));
+  const products = opts.products ?? await productsById(ctx, rawItems.map((i) => i.product_id ?? ""));
 
   const delivery = ["shipped", "local", "pickup"].includes(body.delivery ?? "") ? body.delivery! : "shipped";
   const payment = ["square_invoice", "already_paid"].includes(body.payment ?? "") ? body.payment! : "square_invoice";
 
+  const openReward = () => ctx.db.first<{ id: string }>(
+    `SELECT id FROM club_rewards WHERE distributor_id = ?1 AND customer_id = ?2 AND status IN ('not_notified', 'notified')
+        AND earned_on <= ?3 AND expires_on >= ?3 ORDER BY expires_on LIMIT 1`,
+    customer.id, soldOn,
+  );
   let reward: { id: string } | null = null;
   if (body.use_reward) {
-    reward = await ctx.db.first<{ id: string }>(
-      `SELECT id FROM club_rewards WHERE distributor_id = ?1 AND customer_id = ?2 AND status IN ('not_notified', 'notified')
-          AND earned_on <= ?3 AND expires_on >= ?3 ORDER BY expires_on LIMIT 1`,
-      customer.id, soldOn,
-    );
+    reward = await openReward();
     if (!reward) throw new HttpError(400, "Her 30% reward isn't available for that date.");
   }
 
@@ -167,13 +188,24 @@ route("POST", "/api/orders", async (ctx) => {
     const name = text(raw.name, 160) ?? product?.master_name;
     if (!name) throw new HttpError(400, "Each line needs a product name.");
     const quantity = Math.round(Number(raw.quantity ?? 1));
-    if (!Number.isFinite(quantity) || quantity < 1 || quantity > 99) throw new HttpError(400, `Please check the quantity for ${name}.`);
+    if (!Number.isFinite(quantity) || quantity < 1 || quantity > 999) throw new HttpError(400, `Please check the quantity for ${name}.`);
     const unit = Math.round(Number(raw.unit_price_cents ?? product?.price_cents ?? 0));
     if (!Number.isFinite(unit) || unit < 0 || unit > 10_000_00) throw new HttpError(400, `Please check the price for ${name}.`);
-    const discount = reward ? Math.round((unit * quantity * s.club_discount_pct) / 100) : 0;
+    const given = Math.max(0, Math.min(unit * quantity, Math.round(Number(raw.discount_cents ?? 0)) || 0));
+    const discount = given + (reward ? Math.round(((unit * quantity - given) * s.club_discount_pct) / 100) : 0);
     const line = { quantity, unit_price_cents: unit, discount_cents: discount, is_free: unit === 0 };
-    return { id: newId(), product, name, ...line, club: qualifies(s, line, product) };
+    const club = typeof raw.club_qualifying === "boolean" ? raw.club_qualifying && unit > 0 : qualifies(s, line, product);
+    return { id: newId(), product, name, ...line, club };
   });
+
+  // Old sales: a line discounted close to the 30% Club percent means she used her reward here.
+  if (!reward && opts.detectRewardUse) {
+    const pct = lines.reduce((best, l) => {
+      const full = l.unit_price_cents * l.quantity;
+      return full > 0 ? Math.max(best, (l.discount_cents * 100) / full) : best;
+    }, 0);
+    if (Math.abs(pct - s.club_discount_pct) <= 3) reward = await openReward();
+  }
 
   const subtotal = lines.reduce((t, l) => t + l.unit_price_cents * l.quantity, 0);
   const discount = lines.reduce((t, l) => t + l.discount_cents, 0);
@@ -195,17 +227,21 @@ route("POST", "/api/orders", async (ctx) => {
   const earns = counts && thisOrderItems > 0 && clubAfter >= s.club_items_needed;
 
   const orderId = newId();
+  const past = opts.historical ? soldOn : null;
   const st: D1PreparedStatement[] = [];
   st.push(ctx.db.prepare(
     `INSERT INTO orders (distributor_id, id, number, customer_id, source, sold_on, messaged_at, invoiced_at, paid_at,
-                         subtotal_cents, discount_cents, shipping_cents, total_cents, club_reward_id, delivery, payment, promo, notes)
-     VALUES (?1, ?2, (SELECT COALESCE(MAX(number), 1000) + 1 FROM orders WHERE distributor_id = ?1), ?3, 'app', ?4, ?4, ?5, ?6,
-             ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)`,
-    orderId, customer.id, soldOn,
-    payment === "square_invoice" && body.mark_invoiced ? soldOn : null,
-    payment === "already_paid" ? soldOn : null,
+                         ordered_senegence_at, shipped_at, delivered_at,
+                         subtotal_cents, discount_cents, shipping_cents, total_cents, club_reward_id, delivery, payment, promo, notes,
+                         square_order_id)
+     VALUES (?1, ?2, (SELECT COALESCE(MAX(number), 1000) + 1 FROM orders WHERE distributor_id = ?1), ?3, ?4, ?5, ?5, ?6, ?7,
+             ?8, ?8, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)`,
+    orderId, customer.id, opts.source ?? "app", soldOn,
+    past ?? (payment === "square_invoice" && body.mark_invoiced ? soldOn : null),
+    past ?? (payment === "already_paid" ? soldOn : null),
+    past,
     subtotal, discount, shipping, total, reward?.id ?? null, delivery, payment,
-    text(body.promo, 80), text(body.notes, 2000),
+    text(body.promo, 80), text(body.notes, 2000), opts.externalId ?? null,
   ));
   for (const l of lines) {
     st.push(ctx.db.prepare(
@@ -263,7 +299,16 @@ route("POST", "/api/orders", async (ctx) => {
   }
 
   await ctx.db.batch(st);
-  return json({ id: orderId, clubItems: Math.min(clubAfter, s.club_items_needed), earned }, 201);
+  return { id: orderId, clubItems: Math.min(clubAfter, s.club_items_needed), earned };
+}
+
+// POST /api/orders  saves a New Order
+route("POST", "/api/orders", async (ctx) => {
+  const body = await readJson<OrderIn>(ctx.request);
+  const s = await loadSettings(ctx);
+  // New Order never sends line discounts or 30% ticks; those are for imports only.
+  for (const l of body.items ?? []) { delete l.discount_cents; delete l.club_qualifying; }
+  return json(await saveOrder(ctx, s, body), 201);
 });
 
 /** Sets a step (and any earlier step still blank) to a date, or clears it and every later step. */
