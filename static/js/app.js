@@ -1,14 +1,33 @@
 // Shared helpers for every SeneServe page. Alpine.js runs the interactivity.
 window.api = async function api(path, options = {}) {
-  const res = await fetch(`/api${path}`, {
-    ...options,
-    headers: { "content-type": "application/json", ...(options.headers || {}) },
-    body: options.body && typeof options.body !== "string" ? JSON.stringify(options.body) : options.body,
-  });
+  let res;
+  try {
+    res = await fetch(`/api${path}`, {
+      ...options,
+      headers: { "content-type": "application/json", ...(options.headers || {}) },
+      body: options.body && typeof options.body !== "string" ? JSON.stringify(options.body) : options.body,
+    });
+  } catch {
+    // When the sign-in has run out, Cloudflare sends background requests to its sign-in page,
+    // which the browser blocks. Reloading the page shows that sign-in page properly.
+    if (signInAgain()) return new Promise(() => {});
+    throw new Error("We couldn't reach SeneServe. Please check your connection and try again.");
+  }
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && signInAgain()) return new Promise(() => {});
   if (!res.ok) throw new Error(data.error || "Something went wrong. Please try again.");
   return data;
 };
+
+// Reloads at most once a minute, so a page can never get stuck reloading over and over.
+function signInAgain() {
+  if (location.hostname === "localhost" || location.hostname === "127.0.0.1") return false;
+  const last = Number(sessionStorage.getItem("seneserve-signin") || 0);
+  if (Date.now() - last < 60_000) return false;
+  sessionStorage.setItem("seneserve-signin", String(Date.now()));
+  location.reload();
+  return true;
+}
 
 window.initials = (name) =>
   (name || "")

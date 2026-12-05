@@ -7,8 +7,8 @@ type Jwk = JsonWebKey & { kid: string };
 let certCache: { keys: Jwk[]; fetchedAt: number } | null = null;
 
 /** Works out who is signed in, and which distributor's data they may see. */
-export async function whoIsThis(request: Request, env: Env): Promise<Member> {
-  const email = await signedInEmail(request, env);
+export async function whoIsThis(request: Request, env: Env, ctx?: ExecutionContext): Promise<Member> {
+  const email = await signedInEmail(request, env, ctx);
   const row = await env.DB.prepare(
     "SELECT id, distributor_id, email, role FROM members WHERE email = ?1 COLLATE NOCASE",
   )
@@ -18,7 +18,7 @@ export async function whoIsThis(request: Request, env: Env): Promise<Member> {
   return { memberId: row.id, distributorId: row.distributor_id, email: row.email, role: row.role };
 }
 
-async function signedInEmail(request: Request, env: Env): Promise<string> {
+async function signedInEmail(request: Request, env: Env, ctx?: ExecutionContext): Promise<string> {
   // Local dev: wrangler dev has no Access in front, so .dev.vars names the email.
   // Only honoured on localhost so it can never open the live site.
   // Also refused when the request came through a tunnel or proxy (they add the visitor's address),
@@ -30,6 +30,15 @@ async function signedInEmail(request: Request, env: Env): Promise<string> {
     return env.DEV_AUTH_EMAIL;
   }
 
+  // Live: Cloudflare Access is switched on for this Worker (Workers & Pages > seneserve > Access).
+  // Cloudflare checks the sign-in before the request reaches us and hands over who it is here.
+  if (ctx?.access && (!env.ACCESS_AUD || ctx.access.aud === env.ACCESS_AUD)) {
+    const who = await ctx.access.getIdentity().catch(() => undefined);
+    if (typeof who?.email === "string" && who.email) return who.email;
+  }
+
+  // Otherwise check the signed token Access adds to every request ourselves.
+  // Needs ACCESS_TEAM_DOMAIN and ACCESS_AUD. Without Access in front, nothing gets in.
   const token = request.headers.get("Cf-Access-Jwt-Assertion");
   if (!token || !env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) {
     throw new HttpError(401, "Please sign in.");

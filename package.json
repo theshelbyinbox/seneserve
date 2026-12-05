@@ -9,6 +9,7 @@
     "db:seed:local": "wrangler d1 execute seneserve --local --file=seed/dev.sql",
     "setup:local": "npm run db:migrate:local && npm run db:seed:local",
     "typecheck": "tsc --noEmit",
+    "db:migrate:live": "wrangler d1 migrations apply seneserve --remote",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {

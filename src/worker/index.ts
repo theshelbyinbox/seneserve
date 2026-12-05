@@ -24,7 +24,7 @@ route("GET", "/api/me", async ({ db, member }) => {
 });
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
 
@@ -44,7 +44,7 @@ export default {
         if (origin && origin !== url.origin) throw new HttpError(403, "That request came from somewhere else.");
       }
 
-      const member = await whoIsThis(request, env);
+      const member = await whoIsThis(request, env, ctx);
       const db = Scoped.for(env.DB, member);
       return await found.handler({ request, env, member, db, params: found.params, url });
     } catch (err) {

@@ -20,14 +20,15 @@
       "binding": "DB",
       "database_name": "seneserve",
       // Replaced with the real id after `wrangler d1 create seneserve` (before deploy).
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "e6335b81-dc6d-4728-9861-e056db412ac7",
       "migrations_dir": "migrations"
     }
   ],
   "vars": {
-    // Your Cloudflare Zero Trust team domain and the Access app's audience tag, set before deploy.
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": ""
+    // Cloudflare Access: the Zero Trust team domain and the "SeneServe" Access application's
+    // audience tag (Zero Trust > Access controls > Applications > SeneServe > Additional settings).
+    "ACCESS_TEAM_DOMAIN": "quiet-truth-2ab3.cloudflareaccess.com",
+    "ACCESS_AUD": "eea44158f2adc08a7d2a9154daccdcb46c92be9a03c0aea68d4de039efa3f79b"
   },
   // Nightly Square catch-up: every 15 minutes from 1 to 5 AM UTC, one small page each time.
   "triggers": { "crons": ["*/15 1-5 * * *"] },

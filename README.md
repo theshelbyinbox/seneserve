@@ -41,3 +41,34 @@ Press `x` in the terminal (or Ctrl+C) to stop it. Your local data stays in `.wra
 | `migrations/` | Database tables |
 | `seed/dev.sql` | Test data for local use only |
 | `tools/` | One-off Python scripts |
+
+## Going live
+
+SeneServe runs on Cloudflare's free plan at `https://seneserve.<your-subdomain>.workers.dev`. Sign-in is Cloudflare Access with emailed one-time codes, switched on for this one Worker.
+
+1. Sign Wrangler in to Cloudflare once: `npx wrangler login`.
+2. Make the database: `npx wrangler d1 create seneserve`, then put the `database_id` it prints into `wrangler.jsonc`.
+3. Make the tables: `npm run db:migrate:live`.
+4. Add the starting records (her sign-in email, settings, wording, gift tiers and customer list). The file is written to `imports/` and never committed:
+   ```
+   python3 tools/live_start.py --owner <her email> --helper <your email> --customers "imports/<customers file>.csv"
+   npx wrangler d1 execute seneserve --remote --file=imports/live-start.sql
+   ```
+5. Add the secrets. Each command asks for the value, or you can pipe it in so it never shows on screen:
+   ```
+   openssl rand -base64 32 | npx wrangler secret put TOKEN_KEY
+   npx wrangler secret put SQUARE_APP_ID
+   npx wrangler secret put SQUARE_APP_SECRET
+   ```
+   `SQUARE_ENV` defaults to `sandbox`. Set it to `production` only when switching to the real Square account.
+6. Deploy: `npm run deploy`. Until step 7 is done the screens load but show no data, because every API call needs a signed-in person.
+7. Turn on sign-in: in Zero Trust open **Access controls**, then **Applications**, then **Create new application**, and make a self-hosted application named SeneServe. Give it two destinations, the public hostname `seneserve.<your-subdomain>.workers.dev` and the Worker `seneserve` (production and preview URLs), an **Allow** policy listing the sign-in emails from step 4, and a 1 month session. Copy its **Application Audience (AUD) Tag** from **Additional settings** into `ACCESS_AUD` in `wrangler.jsonc`, put your team domain in `ACCESS_TEAM_DOMAIN`, and deploy again. Then make a second self-hosted application with a **Bypass** policy for **Everyone** and these two paths on the same hostname, because these callers sign in their own way:
+   - `api/square/webhook` (Square signs each webhook)
+   - `api/export` (the Google Sheet backup uses its backup key)
+8. In the Square Developer Console add the live redirect URL `https://<site>/api/square/callback` and a webhook subscription to `https://<site>/api/square/webhook`, then:
+   ```
+   npx wrangler secret put SQUARE_WEBHOOK_KEY
+   npx wrangler secret put SQUARE_WEBHOOK_URL
+   ```
+
+Sign-in reads the email from Cloudflare (`ctx.access`, or the signed `Cf-Access-Jwt-Assertion` token), looks it up in `members`, and opens that distributor's data. An email that Access lets in but `members` doesn't list sees "This email isn't set up in SeneServe yet."
