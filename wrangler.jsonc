@@ -25,7 +25,8 @@
     }
   ],
   "vars": {
-    // Your Cloudflare Zero Trust team domain and the Access app's audience tag, set before deploy.
+    // Sign-in uses Cloudflare Access switched on for this Worker (Workers & Pages > seneserve > Access),
+    // so these can stay blank. Fill them only if Access is ever set up by hostname instead.
     "ACCESS_TEAM_DOMAIN": "",
     "ACCESS_AUD": ""
   },
