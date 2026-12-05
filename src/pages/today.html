@@ -1,0 +1,71 @@
+<!--meta {"title": "Today", "nav": "today"} -->
+<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl lg:gap-2xl">
+  <header class="flex flex-col lg:flex-row lg:items-center justify-between gap-lg">
+    <div class="flex flex-col gap-xs">
+      <h1 class="font-display text-display-lg-mobile lg:text-display-lg" x-text="greeting() + ($store.me.name ? ', ' + $store.me.name : '')">Hello</h1>
+      <p class="text-body-md text-on-surface-variant" x-text="new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })"></p>
+    </div>
+    <div class="flex items-center gap-md">
+      <a href="/customers" class="hidden lg:flex bg-surface-container-low border border-outline-variant rounded-full px-lg py-sm items-center gap-sm text-on-surface-variant hover:border-primary">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">search</span>
+        <span class="text-body-sm">Search customers or shades...</span>
+      </a>
+      <a href="/new-order" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 inline-flex items-center gap-xs hover:opacity-90">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+        <span class="font-label text-label-md">New Order</span>
+      </a>
+    </div>
+  </header>
+
+  <template x-if="$store.me.error">
+    <p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" x-text="$store.me.error"></p>
+  </template>
+
+  <section aria-label="Today's summary" class="grid grid-cols-2 lg:grid-cols-4 gap-md lg:gap-lg">
+    <a href="/follow-ups" class="bg-teal-container rounded-xl p-lg lg:p-xl flex flex-col justify-between gap-md hover:opacity-95">
+      <span class="w-10 h-10 rounded-full bg-secondary text-on-primary flex items-center justify-center"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">chat_bubble_outline</span></span>
+      <span class="flex flex-col gap-xs">
+        <span class="text-body-sm text-on-teal-container">Follow-ups today</span>
+        <span class="font-display text-display-lg text-on-teal-container tabular-nums">0</span>
+      </span>
+    </a>
+    <a href="/orders" class="bg-pink-container rounded-xl p-lg lg:p-xl flex flex-col justify-between gap-md hover:opacity-95">
+      <span class="w-10 h-10 rounded-full bg-pink text-on-primary flex items-center justify-center"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">receipt_long</span></span>
+      <span class="flex flex-col gap-xs">
+        <span class="text-body-sm text-on-pink-container" x-text="new Date().toLocaleDateString('en-US', { month: 'long' }) + ' orders'">Orders this month</span>
+        <span class="font-display text-display-lg text-on-pink-container tabular-nums">0</span>
+      </span>
+    </a>
+    <a href="/club" class="bg-sky-container rounded-xl p-lg lg:p-xl flex flex-col justify-between gap-md hover:opacity-95">
+      <span class="w-10 h-10 rounded-full bg-sky text-on-sky flex items-center justify-center"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">favorite</span></span>
+      <span class="flex flex-col gap-xs">
+        <span class="text-body-sm text-on-sky-container">30% Club ready</span>
+        <span class="font-display text-display-lg text-on-sky-container tabular-nums">0</span>
+      </span>
+    </a>
+    <a href="/customers" class="bg-amber-container rounded-xl p-lg lg:p-xl flex flex-col justify-between gap-md hover:opacity-95">
+      <span class="w-10 h-10 rounded-full bg-amber text-on-primary flex items-center justify-center"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">group</span></span>
+      <span class="flex flex-col gap-xs">
+        <span class="text-body-sm text-on-amber-container">New customers</span>
+        <span class="font-display text-display-lg text-on-amber-container tabular-nums">0</span>
+      </span>
+    </a>
+  </section>
+
+  <div class="grid lg:grid-cols-12 gap-xl items-start">
+    <section class="lg:col-span-7 bg-surface-container-low border border-outline-variant rounded-xl p-xl lg:p-2xl flex flex-col gap-md">
+      <div class="flex items-baseline justify-between gap-md">
+        <h2 class="font-headline text-headline-md">Today's follow-ups</h2>
+        <a href="/follow-ups" class="font-label text-label-md text-primary hover:underline">See all</a>
+      </div>
+      <p class="text-body-sm text-on-surface-variant">Nobody is waiting on you today. Enjoy the quiet.</p>
+    </section>
+    <section class="lg:col-span-5 bg-surface-container-low border border-outline-variant rounded-xl p-xl lg:p-2xl flex flex-col gap-md">
+      <div class="flex items-baseline justify-between gap-md">
+        <h2 class="font-headline text-headline-md">Discounts ready to share</h2>
+        <a href="/club" class="font-label text-label-md text-on-pink-container hover:underline">30% Club</a>
+      </div>
+      <p class="text-body-sm text-on-surface-variant">When someone earns 30% off, she'll show up here so you can tell her the good news.</p>
+    </section>
+  </div>
+</main>

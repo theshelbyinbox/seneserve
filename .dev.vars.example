@@ -1,0 +1,3 @@
+# Copy to .dev.vars for local testing. Never commit .dev.vars.
+# Local dev signs you in as this email instead of going through Cloudflare Access.
+DEV_AUTH_EMAIL=mandy@example.com
