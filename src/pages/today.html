@@ -1,71 +1,159 @@
 <!--meta {"title": "Today", "nav": "today"} -->
-<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl lg:gap-2xl">
-  <header class="flex flex-col lg:flex-row lg:items-center justify-between gap-lg">
+<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl" x-data="todayPage()" x-init="load()">
+  <header class="p-xl rounded-xl bg-surface-container-low border border-outline-variant flex items-start justify-between gap-lg">
     <div class="flex flex-col gap-xs">
+      <span class="font-label text-label-md text-primary" x-text="new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })"></span>
       <h1 class="font-display text-display-lg-mobile lg:text-display-lg" x-text="greeting() + ($store.me.name ? ', ' + $store.me.name : '')">Hello</h1>
-      <p class="text-body-md text-on-surface-variant" x-text="new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })"></p>
+      <p class="text-body-md text-on-surface-variant text-pretty pt-xs" x-show="loaded" x-text="summary()"></p>
     </div>
-    <div class="flex items-center gap-md">
-      <a href="/customers" class="hidden lg:flex bg-surface-container-low border border-outline-variant rounded-full px-lg py-sm items-center gap-sm text-on-surface-variant hover:border-primary">
-        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">search</span>
-        <span class="text-body-sm">Search customers or shades...</span>
-      </a>
-      <a href="/new-order" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 inline-flex items-center gap-xs hover:opacity-90">
-        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
-        <span class="font-label text-label-md">New Order</span>
-      </a>
-    </div>
+    <span class="w-11 h-11 rounded-full bg-primary text-on-primary border border-primary/40 flex items-center justify-center font-title text-title-md shrink-0 lg:hidden" x-text="$store.me.initials"></span>
   </header>
 
-  <template x-if="$store.me.error">
-    <p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" x-text="$store.me.error"></p>
-  </template>
+  <template x-if="error || $store.me.error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" x-text="error || $store.me.error"></p></template>
 
-  <section aria-label="Today's summary" class="grid grid-cols-2 lg:grid-cols-4 gap-md lg:gap-lg">
-    <a href="/follow-ups" class="bg-teal-container rounded-xl p-lg lg:p-xl flex flex-col justify-between gap-md hover:opacity-95">
-      <span class="w-10 h-10 rounded-full bg-secondary text-on-primary flex items-center justify-center"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">chat_bubble_outline</span></span>
-      <span class="flex flex-col gap-xs">
-        <span class="text-body-sm text-on-teal-container">Follow-ups today</span>
-        <span class="font-display text-display-lg text-on-teal-container tabular-nums">0</span>
-      </span>
-    </a>
-    <a href="/orders" class="bg-pink-container rounded-xl p-lg lg:p-xl flex flex-col justify-between gap-md hover:opacity-95">
-      <span class="w-10 h-10 rounded-full bg-pink text-on-primary flex items-center justify-center"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">receipt_long</span></span>
-      <span class="flex flex-col gap-xs">
-        <span class="text-body-sm text-on-pink-container" x-text="new Date().toLocaleDateString('en-US', { month: 'long' }) + ' orders'">Orders this month</span>
-        <span class="font-display text-display-lg text-on-pink-container tabular-nums">0</span>
-      </span>
-    </a>
-    <a href="/club" class="bg-sky-container rounded-xl p-lg lg:p-xl flex flex-col justify-between gap-md hover:opacity-95">
-      <span class="w-10 h-10 rounded-full bg-sky text-on-sky flex items-center justify-center"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">favorite</span></span>
-      <span class="flex flex-col gap-xs">
-        <span class="text-body-sm text-on-sky-container">30% Club ready</span>
-        <span class="font-display text-display-lg text-on-sky-container tabular-nums">0</span>
-      </span>
-    </a>
-    <a href="/customers" class="bg-amber-container rounded-xl p-lg lg:p-xl flex flex-col justify-between gap-md hover:opacity-95">
-      <span class="w-10 h-10 rounded-full bg-amber text-on-primary flex items-center justify-center"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">group</span></span>
-      <span class="flex flex-col gap-xs">
-        <span class="text-body-sm text-on-amber-container">New customers</span>
-        <span class="font-display text-display-lg text-on-amber-container tabular-nums">0</span>
-      </span>
-    </a>
+  <section aria-label="Quick actions" class="flex flex-wrap gap-sm">
+    <a href="/new-order" class="flex-1 lg:flex-none bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 inline-flex items-center justify-center gap-xs hover:opacity-90">
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span><span class="font-label text-label-md">New Order</span></a>
+    <a href="/customer-edit" class="bg-pink-container text-on-pink-container rounded-full px-lg py-sm min-h-11 inline-flex items-center justify-center gap-xs hover:opacity-90">
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">person_add</span><span class="font-label text-label-md">Customer</span></a>
+    <a href="/follow-ups" class="bg-sky-container text-on-sky-container rounded-full px-lg py-sm min-h-11 inline-flex items-center justify-center gap-xs hover:opacity-90">
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit_note</span><span class="font-label text-label-md">Follow-Up</span></a>
   </section>
 
-  <div class="grid lg:grid-cols-12 gap-xl items-start">
-    <section class="lg:col-span-7 bg-surface-container-low border border-outline-variant rounded-xl p-xl lg:p-2xl flex flex-col gap-md">
-      <div class="flex items-baseline justify-between gap-md">
-        <h2 class="font-headline text-headline-md">Today's follow-ups</h2>
-        <a href="/follow-ups" class="font-label text-label-md text-primary hover:underline">See all</a>
-      </div>
-      <p class="text-body-sm text-on-surface-variant">Nobody is waiting on you today. Enjoy the quiet.</p>
-    </section>
-    <section class="lg:col-span-5 bg-surface-container-low border border-outline-variant rounded-xl p-xl lg:p-2xl flex flex-col gap-md">
-      <div class="flex items-baseline justify-between gap-md">
-        <h2 class="font-headline text-headline-md">Discounts ready to share</h2>
-        <a href="/club" class="font-label text-label-md text-on-pink-container hover:underline">30% Club</a>
-      </div>
-      <p class="text-body-sm text-on-surface-variant">When someone earns 30% off, she'll show up here so you can tell her the good news.</p>
-    </section>
+  <section aria-label="Today's summary" class="grid grid-cols-2 lg:grid-cols-4 gap-sm lg:gap-md">
+    <template x-for="t in tiles()" :key="t.label">
+      <a :href="t.href" :class="t.bg" class="rounded-xl p-lg flex flex-col gap-sm hover:opacity-95">
+        <span :class="t.dot" class="w-8 h-8 rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-[16px]" aria-hidden="true" x-text="t.icon"></span></span>
+        <span>
+          <span class="block text-body-sm" :class="t.fg" x-text="t.label"></span>
+          <span class="block font-headline text-headline-lg tabular-nums" :class="t.fg" x-text="t.value"></span>
+        </span>
+      </a>
+    </template>
+  </section>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-xl items-start">
+    <div class="flex flex-col gap-xl">
+      <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-md">
+        <div class="flex items-baseline justify-between gap-md">
+          <h2 class="font-headline text-headline-md">Today's follow-ups</h2>
+          <a href="/follow-ups" class="font-label text-label-md text-primary hover:underline">See all</a>
+        </div>
+        <p class="text-body-sm text-on-surface-variant" x-text="d.counts.today ? (d.counts.today === 1 ? '1 person would love to hear from you today.' : d.counts.today + ' people would love to hear from you today.') : 'No one is waiting on you today. Enjoy it.'"></p>
+        <div class="flex flex-col gap-sm">
+          <template x-for="(f, i) in d.followUps" :key="f.id">
+            <a :href="'/follow-ups'" class="bg-surface-container border border-outline-variant rounded-lg p-md flex items-center justify-between gap-md hover:border-primary">
+              <span class="flex items-center gap-md min-w-0">
+                <span :class="tint(i).avatar" class="w-10 h-10 rounded-full border border-outline-variant flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(f))"></span>
+                <span class="flex flex-col gap-xs min-w-0">
+                  <span class="font-title text-title-md truncate" x-text="shortName(f)"></span>
+                  <span class="text-body-sm text-on-surface-variant truncate" x-text="followUpWhy(f)"></span>
+                </span>
+              </span>
+              <span class="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">chevron_right</span>
+            </a>
+          </template>
+        </div>
+      </section>
+
+      <section x-show="d.birthdays.length" class="bg-pink-container/65 border border-pink/25 rounded-xl p-xl flex flex-col gap-md">
+        <h2 class="font-headline text-headline-md">Birthdays this week</h2>
+        <template x-for="b in d.birthdays" :key="b.id">
+          <a :href="'/customer?id=' + b.id" class="flex items-center justify-between gap-md hover:opacity-80">
+            <span class="font-title text-title-md" x-text="fullName(b)"></span>
+            <span class="text-body-sm text-on-surface-variant" x-text="fmtBirthday(b.birthday)"></span>
+          </a>
+        </template>
+      </section>
+    </div>
+
+    <div class="flex flex-col gap-xl">
+      <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-md">
+        <div class="flex items-baseline justify-between gap-md">
+          <h2 class="font-headline text-headline-md">Discounts ready to share</h2>
+          <a href="/club" class="font-label text-label-md text-on-pink-container hover:underline">30% Club</a>
+        </div>
+        <template x-for="(r, i) in d.rewards" :key="r.id">
+          <div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-md flex items-center justify-between gap-md">
+            <span class="flex items-center gap-md min-w-0">
+              <span :class="tint(i + 2).avatar" class="w-10 h-10 rounded-full border border-outline-variant flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(r))"></span>
+              <span class="min-w-0">
+                <span class="block font-title text-title-md truncate" x-text="shortName(r)"></span>
+                <span class="block text-body-sm text-on-surface-variant" x-text="'Earned ' + fmtDate(r.earned_on) + ' · Exp ' + fmtDate(r.expires_on)"></span>
+              </span>
+            </span>
+            <a href="/club" class="bg-pink-container text-on-pink-container rounded-full px-lg py-xs min-h-9 inline-flex items-center font-label text-label-md">Share</a>
+          </div>
+        </template>
+        <p x-show="loaded && !d.rewards.length" class="text-body-sm text-on-surface-variant">No new rewards to share right now.</p>
+      </section>
+
+      <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-lg">
+        <div class="flex items-baseline justify-between gap-md">
+          <h2 class="font-headline text-headline-md">This month at a glance</h2>
+          <span class="font-label text-label-md bg-secondary-container text-on-secondary-container rounded-full px-md py-xs" x-text="new Date().toLocaleDateString('en-US', { month: 'long' })"></span>
+        </div>
+        <div class="grid grid-cols-[1fr_1.35fr_1fr] gap-sm">
+          <div class="bg-sky-container rounded-lg p-md flex flex-col gap-xs min-w-0"><span class="font-headline text-headline-md text-on-sky-container tabular-nums" x-text="d.glance.orders"></span><span class="text-body-sm text-on-sky-container">Orders</span></div>
+          <div class="bg-teal-container rounded-lg p-md flex flex-col gap-xs min-w-0"><span class="font-headline text-headline-md text-on-teal-container tabular-nums whitespace-nowrap" x-text="money(d.glance.sales)"></span><span class="text-body-sm text-on-teal-container">Sales</span></div>
+          <div class="bg-pink-container rounded-lg p-md flex flex-col gap-xs min-w-0"><span class="font-headline text-headline-md text-on-pink-container tabular-nums" x-text="d.glance.new_faces"></span><span class="text-body-sm text-on-pink-container">New faces</span></div>
+        </div>
+      </section>
+
+      <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-md">
+        <div class="flex items-baseline justify-between gap-md">
+          <h2 class="font-headline text-headline-md">Recent orders</h2>
+          <a href="/orders" class="font-label text-label-md text-primary hover:underline">All orders</a>
+        </div>
+        <div class="flex flex-col divide-y divide-outline-variant">
+          <template x-for="(o, i) in d.recent" :key="o.id">
+            <a :href="'/order?id=' + o.id" class="py-md flex items-center justify-between gap-md hover:opacity-80">
+              <span class="flex items-center gap-md min-w-0">
+                <span :class="tint(i).avatar" class="w-10 h-10 rounded-full border border-outline-variant flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(o))"></span>
+                <span class="flex flex-col gap-xs min-w-0">
+                  <span class="font-title text-title-md truncate" x-text="shortName(o)"></span>
+                  <span class="text-body-sm text-on-surface-variant truncate" x-text="o.items"></span>
+                </span>
+              </span>
+              <span class="text-right flex flex-col items-end gap-xs shrink-0">
+                <span class="font-title text-title-md tabular-nums" x-text="money(o.total_cents)"></span>
+                <span :class="orderStep(o).cls" class="font-label text-label-md rounded-full px-sm py-xs" x-text="orderStep(o).label"></span>
+              </span>
+            </a>
+          </template>
+          <p x-show="loaded && !d.recent.length" class="text-body-sm text-on-surface-variant">Your first order will show up here.</p>
+        </div>
+      </section>
+    </div>
   </div>
 </main>
+<script>
+  function todayPage() {
+    return {
+      loaded: false, error: "",
+      d: { counts: { today: 0 }, followUps: [], rewards: [], glance: { orders: 0, sales: 0, new_faces: 0 }, birthdays: [], recent: [] },
+      async load() {
+        try { this.d = await api("/today"); } catch (e) { this.error = e.message; }
+        this.loaded = true;
+      },
+      summary() {
+        const n = (count, one, many) => (count === 1 ? `1 ${one}` : `${count} ${many}`);
+        const parts = [];
+        if (this.d.counts.today) parts.push(n(this.d.counts.today, "follow-up", "follow-ups"));
+        if (this.d.rewards.length) parts.push(n(this.d.rewards.length, "discount ready to share", "discounts ready to share"));
+        if (this.d.birthdays.length) parts.push(n(this.d.birthdays.length, "birthday this week", "birthdays this week"));
+        if (!parts.length) return "A calm day. Nothing is waiting on you.";
+        return parts.length === 1 ? `${parts[0]}.` : `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}.`;
+      },
+      tiles() {
+        const month = new Date().toLocaleDateString("en-US", { month: "short" });
+        return [
+          { label: "Follow-Ups", value: this.d.counts.today, href: "/follow-ups", icon: "chat_bubble_outline", bg: "bg-teal-container", fg: "text-on-teal-container", dot: "bg-secondary text-on-primary" },
+          { label: `${month} Orders`, value: this.d.glance.orders, href: "/orders", icon: "receipt_long", bg: "bg-pink-container", fg: "text-on-pink-container", dot: "bg-pink text-on-pink" },
+          { label: "30% Club", value: `${this.d.rewards.length} ready`, href: "/club", icon: "favorite", bg: "bg-sky-container", fg: "text-on-sky-container", dot: "bg-sky text-on-sky" },
+          { label: `${month} Sales`, value: money(this.d.glance.sales), href: "/orders", icon: "payments", bg: "bg-amber-container", fg: "text-on-amber-container", dot: "bg-amber text-on-amber" },
+        ];
+      },
+    };
+  }
+</script>

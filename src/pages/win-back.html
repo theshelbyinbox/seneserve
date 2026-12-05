@@ -1,11 +1,63 @@
-<!--meta {"title": "Gentle Check-Ins", "nav": "win-back"} -->
-<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl">
-  <header class="flex flex-col gap-xs border-b border-outline-variant pb-lg">
+<!--meta {"title": "Win-Back", "nav": "win-back"} -->
+<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl" x-data="winBackPage()" x-init="load()">
+  <header class="flex flex-col gap-xs pb-lg border-b border-outline-variant">
     <span class="font-label text-label-md text-primary">More · Win-Back</span>
-    <h1 class="font-display text-display-lg-mobile lg:text-display-lg">Gentle Check-Ins</h1>
+    <h1 class="font-display text-display-lg-mobile lg:text-display-lg">Gentle check-ins</h1>
+    <p class="text-body-sm text-on-surface-variant" x-text="'Customers who haven\'t ordered in ' + days + '+ days.'"></p>
   </header>
-  <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-sm">
-    <h2 class="font-headline text-headline-md">Coming soon</h2>
-    <p class="text-body-md text-on-surface-variant">Customers who haven't ordered in a while. This screen arrives in piece 4.</p>
+
+  <template x-if="error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" x-text="error"></p></template>
+
+  <section class="grid grid-cols-1 lg:grid-cols-2 gap-lg items-start">
+    <template x-for="(c, i) in items" :key="c.id">
+      <article :class="tint(i).card" class="border rounded-xl p-xl flex flex-col gap-md">
+        <div class="flex items-start justify-between gap-md">
+          <a :href="'/customer?id=' + c.id" class="flex items-center gap-md min-w-0 hover:opacity-80">
+            <span :class="tint(i).avatar" class="w-10 h-10 rounded-full border border-outline-variant flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(c))"></span>
+            <span class="min-w-0">
+              <span class="block font-title text-title-lg truncate" x-text="shortName(c)"></span>
+              <span class="block text-body-sm text-on-surface-variant" x-text="'Last order ' + fmtDate(c.last_order_on) + (c.last_items ? ' · ' + c.last_items : '')"></span>
+            </span>
+          </a>
+          <span class="font-label text-label-md bg-amber-container text-on-amber-container rounded-full px-md py-xs tabular-nums shrink-0" x-text="c.days + ' days'"></span>
+        </div>
+        <label class="flex flex-col gap-xs">
+          <span class="sr-only">Message for <span x-text="c.first_name"></span></span>
+          <textarea x-model="c.message" rows="3" class="field"></textarea>
+        </label>
+        <div class="flex flex-wrap gap-sm">
+          <button type="button" @click="copyText(c.message)" :class="tint(i).button" class="rounded-full px-lg py-sm min-h-10 font-label text-label-md">Copy Message</button>
+          <a x-show="c.phone" :href="smsLink(c.phone, c.message)" class="bg-surface-container-lowest border border-outline-variant rounded-full px-lg py-sm min-h-10 font-label text-label-md inline-flex items-center hover:border-primary">Text</a>
+          <button type="button" @click="done(c)" class="bg-teal-container text-on-teal-container rounded-full px-lg py-sm min-h-10 font-label text-label-md">Mark Done</button>
+          <button type="button" @click="done(c, true)" class="text-on-surface-variant px-sm py-sm min-h-10 font-label text-label-md hover:text-on-surface">Not now</button>
+        </div>
+      </article>
+    </template>
   </section>
+
+  <template x-if="loaded && !items.length && !error">
+    <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-sm">
+      <h2 class="font-headline text-headline-md">Everyone's been by lately</h2>
+      <p class="text-body-md text-on-surface-variant" x-text="'When someone hasn\'t ordered in ' + days + ' days, she\'ll appear here with a warm hello ready to send.'"></p>
+    </section>
+  </template>
 </main>
+<script>
+  function winBackPage() {
+    return {
+      items: [], days: 90, loaded: false, error: "",
+      async load() {
+        try { const d = await api("/win-back"); this.items = d.items; this.days = d.winBackDays; this.error = ""; }
+        catch (e) { this.error = e.message; }
+        this.loaded = true;
+      },
+      async done(c, skip = false) {
+        try {
+          await api(`/win-back/${c.id}/done`, { method: "POST", body: { skip } });
+          toast(skip ? `${c.first_name} will come back around later.` : `Lovely. You checked in with ${c.first_name}.`);
+          await this.load();
+        } catch (e) { toast(e.message); }
+      },
+    };
+  }
+</script>

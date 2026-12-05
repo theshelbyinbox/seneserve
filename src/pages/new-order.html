@@ -40,7 +40,7 @@
           <input x-model="newCustomer.phone" type="tel" inputmode="tel" placeholder="(555) 014-8821" class="field"></label>
         <button type="submit" :disabled="busy" class="bg-primary text-on-primary rounded-full px-lg py-sm min-h-11 font-label text-label-md">Add her</button>
       </form>
-      <div class="grid lg:grid-cols-2 gap-md" role="radiogroup" aria-label="Customer">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-md" role="radiogroup" aria-label="Customer">
         <template x-for="(c, i) in customers" :key="c.id">
           <button type="button" role="radio" :aria-checked="customer && customer.id === c.id" @click="pickCustomer(c)"
                   :class="customer && customer.id === c.id ? 'border-primary ring-2 ring-primary/30 ' + tint(i).card : tint(i).card"
@@ -124,7 +124,7 @@
     </section>
 
     <!-- Step 3: extras -->
-    <section x-show="step === 3" class="grid lg:grid-cols-2 gap-xl items-start">
+    <section x-show="step === 3" class="grid grid-cols-1 lg:grid-cols-2 gap-xl items-start">
       <div class="flex flex-col gap-xl">
         <div class="bg-pink-container/65 border border-pink/25 rounded-xl p-xl flex flex-col gap-md">
           <h2 class="font-headline text-headline-md">30% Club reward</h2>
@@ -172,7 +172,7 @@
     </section>
 
     <!-- Step 4: delivery and payment -->
-    <section x-show="step === 4" class="grid lg:grid-cols-2 gap-xl items-start">
+    <section x-show="step === 4" class="grid grid-cols-1 lg:grid-cols-2 gap-xl items-start">
       <fieldset class="bg-teal-container/65 border border-teal/25 rounded-xl p-xl flex flex-col gap-md">
         <legend class="sr-only">Delivery</legend>
         <h2 class="font-headline text-headline-md" aria-hidden="true">How it gets to her</h2>
@@ -206,7 +206,7 @@
     </section>
 
     <!-- Step 5: review -->
-    <section x-show="step === 5" class="grid lg:grid-cols-2 gap-xl items-start">
+    <section x-show="step === 5" class="grid grid-cols-1 lg:grid-cols-2 gap-xl items-start">
       <div class="bg-pink-container/65 border border-pink/25 rounded-xl p-xl flex flex-col gap-md">
         <div class="flex items-center justify-between gap-md">
           <h2 class="font-headline text-headline-md">Summary</h2>

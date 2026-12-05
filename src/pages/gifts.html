@@ -1,11 +1,129 @@
-<!--meta {"title": "Gifts and Beauty Boxes", "nav": "gifts"} -->
-<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl">
-  <header class="flex flex-col gap-xs border-b border-outline-variant pb-lg">
-    <span class="font-label text-label-md text-primary">More · Gifting</span>
-    <h1 class="font-display text-display-lg-mobile lg:text-display-lg">Gifts and Beauty Boxes</h1>
+<!--meta {"title": "Gifts & Boxes", "nav": "gifts"} -->
+<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl" x-data="giftsPage()" x-init="load()">
+  <header class="flex flex-col gap-xs pb-lg border-b border-outline-variant">
+    <span class="font-label text-label-md text-on-pink-container">More · Gifting</span>
+    <h1 class="font-display text-display-lg-mobile lg:text-display-lg">Gifts &amp; Beauty Boxes</h1>
   </header>
-  <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-sm">
-    <h2 class="font-headline text-headline-md">Coming soon</h2>
-    <p class="text-body-md text-on-surface-variant">Gift tiers, this month's gifts and beauty box ideas. This screen arrives in piece 4.</p>
-  </section>
+
+  <template x-if="error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" x-text="error"></p></template>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-xl items-start">
+    <div class="flex flex-col gap-xl">
+      <section class="bg-sky-container/65 border border-sky/25 rounded-xl p-xl flex flex-col gap-md">
+        <div class="flex items-baseline justify-between gap-md">
+          <h2 class="font-headline text-headline-md">Gift with purchase tiers</h2>
+          <a href="/settings#gift-tiers" class="font-label text-label-md text-primary hover:underline">Edit</a>
+        </div>
+        <div class="flex flex-col gap-sm">
+          <template x-for="(t, i) in tiers" :key="t.min_cents">
+            <div :class="['bg-sky-container/50', 'bg-teal-container/50', 'bg-primary-container/50', 'bg-pink-container/60'][i % 4]" class="rounded-lg p-md flex items-center justify-between gap-md">
+              <span class="font-title text-title-md tabular-nums shrink-0" x-text="money(t.min_cents) + '+'"></span>
+              <span class="text-body-sm text-right" x-text="t.gift"></span>
+            </div>
+          </template>
+          <p x-show="loaded && !tiers.length" class="text-body-sm text-on-surface-variant">No gift tiers yet. Add them in Settings.</p>
+        </div>
+      </section>
+
+      <section class="bg-teal-container/65 border border-teal/25 rounded-xl p-xl flex flex-col gap-md">
+        <div class="flex items-center justify-between gap-md">
+          <h2 class="font-headline text-headline-md">This month</h2>
+          <span class="flex items-center gap-xs">
+            <button type="button" @click="shift(-1)" class="w-8 h-8 rounded-full hover:bg-surface-container flex items-center justify-center" aria-label="Previous month"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_left</span></button>
+            <span class="font-label text-label-md text-on-surface-variant w-24 text-center" x-text="month ? fmtMonthLong(month) : ''"></span>
+            <button type="button" @click="shift(1)" class="w-8 h-8 rounded-full hover:bg-surface-container flex items-center justify-center" aria-label="Next month"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_right</span></button>
+          </span>
+        </div>
+        <div class="flex flex-col divide-y divide-outline-variant border-t border-outline-variant">
+          <template x-for="(g, i) in awards" :key="g.id">
+            <label class="py-md flex items-center justify-between gap-md cursor-pointer">
+              <span class="flex items-center gap-md min-w-0">
+                <span :class="tint(i).avatar" class="w-10 h-10 rounded-full border border-outline-variant flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(g))"></span>
+                <span class="min-w-0">
+                  <span class="block font-title text-title-md" x-text="shortName(g) + ' · ' + money(g.total_cents)"></span>
+                  <span class="block text-body-sm text-on-surface-variant" x-text="money(g.tier_cents) + '+ Tier · ' + g.gift"></span>
+                </span>
+              </span>
+              <input type="checkbox" :checked="!!g.sent_at" @change="sent(g, $event.target.checked)" :aria-label="'Gift sent to ' + g.first_name" class="w-5 h-5 rounded border-outline-variant text-teal focus:ring-teal shrink-0">
+            </label>
+          </template>
+          <p x-show="loaded && !awards.length" class="pt-md text-body-sm text-on-surface-variant">No gifts this month yet. Gifts you choose in New Order show up here so you can tick them off once sent.</p>
+        </div>
+      </section>
+    </div>
+
+    <section class="flex flex-col gap-md">
+      <div class="flex items-baseline justify-between gap-md">
+        <h2 class="font-headline text-headline-md">Beauty box ideas</h2>
+        <button type="button" @click="adding = !adding; $nextTick(() => adding && $refs.idea.focus())" class="bg-pink-container text-on-pink-container rounded-full px-md py-xs font-label text-label-md">+ Idea</button>
+      </div>
+      <form x-show="adding" x-cloak @submit.prevent="addIdea()" class="bg-surface-container-low border border-outline-variant rounded-xl p-lg flex flex-col gap-sm">
+        <label class="flex flex-col gap-xs"><span class="font-label text-label-md">For (optional)</span>
+          <select x-model="newIdea.customer_id" class="field"><option value="">Anyone</option>
+            <template x-for="c in customers" :key="c.id"><option :value="c.id" x-text="fullName(c)"></option></template></select></label>
+        <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Idea</span>
+          <input x-ref="idea" x-model="newIdea.idea" type="text" placeholder="Rose neutral morning kit and a handwritten card" class="field"></label>
+        <div class="flex gap-sm justify-end">
+          <button type="button" @click="adding = false" class="rounded-full px-lg py-sm font-label text-label-md">Cancel</button>
+          <button type="submit" class="bg-primary text-on-primary rounded-full px-lg py-sm font-label text-label-md">Save idea</button>
+        </div>
+      </form>
+      <template x-for="(b, i) in ideas" :key="b.id">
+        <article :class="tint(i).card" class="border rounded-xl p-lg flex flex-col gap-sm">
+          <div class="flex items-center justify-between gap-md">
+            <span class="flex items-center gap-sm min-w-0">
+              <span x-show="b.first_name" :class="tint(i).avatar" class="w-8 h-8 rounded-full border border-outline-variant flex items-center justify-center font-label text-label-md shrink-0" x-text="b.first_name ? initials(fullName(b)) : ''"></span>
+              <span class="font-title text-title-md truncate" x-text="b.first_name ? shortName(b) : 'Anyone'"></span>
+            </span>
+            <button type="button" @click="nextStatus(b)" :class="STATUS[b.status].cls" class="font-label text-label-md rounded-full px-md py-xs shrink-0" :title="'Tap to mark ' + STATUS[STATUS[b.status].next].label" x-text="STATUS[b.status].label"></button>
+          </div>
+          <p x-show="b.favorites" class="text-body-sm text-on-surface-variant" x-text="'Loves: ' + b.favorites"></p>
+          <p class="text-body-md" x-text="b.idea"></p>
+          <button type="button" @click="removeIdea(b)" class="self-end font-label text-label-md text-on-surface-variant hover:text-error">Remove</button>
+        </article>
+      </template>
+      <p x-show="loaded && !ideas.length" class="bg-surface-container-low border border-outline-variant rounded-xl p-lg text-body-md text-on-surface-variant">Jot down surprise box ideas here, for someone special or for anyone.</p>
+    </section>
+  </div>
 </main>
+<script>
+  function giftsPage() {
+    return {
+      month: "", tiers: [], awards: [], ideas: [], customers: [], loaded: false, error: "",
+      adding: false, newIdea: { customer_id: "", idea: "" },
+      STATUS: {
+        planning: { label: "Planning", next: "ready", cls: "bg-amber-container text-on-amber-container" },
+        ready: { label: "Ready", next: "given", cls: "bg-teal-container text-on-teal-container" },
+        given: { label: "Given", next: "planning", cls: "bg-surface-container text-on-surface-variant" },
+      },
+      async load() {
+        try {
+          const [d, c] = await Promise.all([api(`/gifts${this.month ? "?month=" + this.month : ""}`), this.customers.length ? null : api("/customers")]);
+          Object.assign(this, { month: d.month, tiers: d.tiers, awards: d.awards, ideas: d.ideas, error: "" });
+          if (c) this.customers = c.customers;
+        } catch (e) { this.error = e.message; }
+        this.loaded = true;
+      },
+      shift(n) {
+        let [y, m] = this.month.split("-").map(Number);
+        m += n; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; }
+        this.month = `${y}-${String(m).padStart(2, "0")}`;
+        this.load();
+      },
+      async sent(g, value) {
+        try { await api(`/gifts/${g.id}/sent`, { method: "POST", body: { sent: value } }); g.sent_at = value ? "now" : null; if (value) toast(`Gift for ${g.first_name} marked sent.`); }
+        catch (e) { toast(e.message); }
+      },
+      async addIdea() {
+        try { await api("/box-ideas", { method: "POST", body: this.newIdea }); this.newIdea = { customer_id: "", idea: "" }; this.adding = false; await this.load(); }
+        catch (e) { toast(e.message); }
+      },
+      async nextStatus(b) {
+        try { await api(`/box-ideas/${b.id}`, { method: "PUT", body: { status: this.STATUS[b.status].next } }); await this.load(); } catch (e) { toast(e.message); }
+      },
+      async removeIdea(b) {
+        try { await api(`/box-ideas/${b.id}`, { method: "DELETE" }); await this.load(); } catch (e) { toast(e.message); }
+      },
+    };
+  }
+</script>

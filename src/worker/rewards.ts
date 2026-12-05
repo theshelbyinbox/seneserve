@@ -1,0 +1,233 @@
+// 30% Club, Gifts & Boxes, and Settings.
+import { route, readJson, type Ctx } from "./router";
+import { json, HttpError } from "./http";
+import { newId } from "./db";
+import { addDays } from "./dates";
+import { loadSettings } from "./settings";
+import { loadTemplates, fill, TEMPLATE_KINDS } from "./messages";
+
+const text = (v: unknown, max = 500) => {
+  if (typeof v !== "string") return null;
+  const t = v.trim().slice(0, max);
+  return t === "" ? null : t;
+};
+
+// GET /api/club
+route("GET", "/api/club", async (ctx) => {
+  const s = await loadSettings(ctx);
+  const templates = await loadTemplates(ctx);
+  const soon = addDays(s.today, 14);
+  const rows = await ctx.db.all<Record<string, string | null>>(
+    `SELECT r.id, r.earned_on, r.expires_on, r.status, r.notified_at, r.used_on,
+            c.id AS customer_id, c.first_name, c.last_name, c.phone, c.messenger_url
+       FROM club_rewards r JOIN customers c ON c.id = r.customer_id AND c.distributor_id = ?1
+      WHERE r.distributor_id = ?1 AND (r.status IN ('not_notified', 'notified') OR r.earned_on >= ?2)
+      ORDER BY r.expires_on ASC LIMIT 300`,
+    addDays(s.today, -365),
+  );
+  type Row = Record<string, string | null>;
+  const ready: Row[] = [], notified: Row[] = [], expiring: Row[] = [], past: Row[] = [];
+  for (const r of rows) {
+    const live = (r.status === "not_notified" || r.status === "notified") && r.expires_on! >= s.today;
+    const withMsg = (kind: string) => ({ ...r, message: fill(templates[kind], r) });
+    if (!live) past.push({ ...r, status: r.status === "used" ? "used" : "archive" });
+    else if (r.status === "not_notified") ready.push(withMsg("club_earned"));
+    else if (r.expires_on! <= soon) expiring.push(withMsg("club_expiring"));
+    else notified.push(withMsg("club_expiring"));
+  }
+  past.sort((a, b) => String(b.used_on ?? b.expires_on).localeCompare(String(a.used_on ?? a.expires_on)));
+  return json({
+    ready, notified, expiring, past: past.slice(0, 40), today: s.today,
+    rule: { needed: s.club_items_needed, pct: s.club_discount_pct, months: s.club_months },
+  });
+});
+
+async function setReward(ctx: Ctx, sql: string, ...params: unknown[]) {
+  const res = await ctx.db.run(`UPDATE club_rewards SET ${sql} WHERE distributor_id = ?1 AND id = ?2`, ctx.params.id, ...params);
+  if (!res.meta.changes) throw new HttpError(404, "We couldn't find that reward.");
+  return json({ ok: true });
+}
+// POST /api/club/:id/notified
+route("POST", "/api/club/:id/notified", (ctx) =>
+  setReward(ctx, "status = CASE WHEN status = 'not_notified' THEN 'notified' ELSE status END, notified_at = COALESCE(notified_at, datetime('now'))"));
+// POST /api/club/:id/archive  (she decided not to offer it, or it was handled outside SeneServe)
+route("POST", "/api/club/:id/archive", (ctx) => setReward(ctx, "status = 'archive'"));
+// POST /api/club/:id/restore
+route("POST", "/api/club/:id/restore", (ctx) =>
+  setReward(ctx, "status = CASE WHEN notified_at IS NULL THEN 'not_notified' ELSE 'notified' END"));
+
+// GET /api/gifts?month=YYYY-MM
+route("GET", "/api/gifts", async (ctx) => {
+  const s = await loadSettings(ctx);
+  const m = ctx.url.searchParams.get("month");
+  const month = m && /^\d{4}-\d{2}$/.test(m) ? m : s.today.slice(0, 7);
+  const [tiers, awards, ideas] = await Promise.all([
+    ctx.db.all("SELECT min_cents, gift FROM gift_tiers WHERE distributor_id = ?1 ORDER BY min_cents"),
+    ctx.db.all(
+      `SELECT g.id, g.tier_cents, g.gift, g.sent_at, o.id AS order_id, o.sold_on, o.total_cents,
+              c.id AS customer_id, c.first_name, c.last_name
+         FROM gift_awards g JOIN orders o ON o.id = g.order_id AND o.distributor_id = ?1
+         JOIN customers c ON c.id = g.customer_id AND c.distributor_id = ?1
+        WHERE g.distributor_id = ?1 AND substr(o.sold_on, 1, 7) = ?2
+        ORDER BY g.sent_at IS NOT NULL, o.sold_on DESC`,
+      month,
+    ),
+    ctx.db.all(
+      `SELECT b.id, b.idea, b.status, b.created_at, c.id AS customer_id, c.first_name, c.last_name, c.favorites
+         FROM box_ideas b LEFT JOIN customers c ON c.id = b.customer_id AND c.distributor_id = ?1
+        WHERE b.distributor_id = ?1 AND (b.status <> 'given' OR b.created_at >= ?2)
+        ORDER BY CASE b.status WHEN 'ready' THEN 0 WHEN 'planning' THEN 1 ELSE 2 END, b.created_at DESC LIMIT 100`,
+      addDays(s.today, -60),
+    ),
+  ]);
+  return json({ month, tiers, awards, ideas });
+});
+
+// POST /api/gifts/:id/sent  { sent }
+route("POST", "/api/gifts/:id/sent", async (ctx) => {
+  const { sent } = await readJson<{ sent?: boolean }>(ctx.request);
+  const res = await ctx.db.run(
+    `UPDATE gift_awards SET sent_at = ${sent ? "datetime('now')" : "NULL"} WHERE distributor_id = ?1 AND id = ?2`, ctx.params.id,
+  );
+  if (!res.meta.changes) throw new HttpError(404, "We couldn't find that gift.");
+  return json({ ok: true });
+});
+
+const BOX_STATUSES = ["planning", "ready", "given"];
+async function boxCustomer(ctx: Ctx, id: unknown) {
+  if (!id) return null;
+  const c = await ctx.db.first<{ id: string }>("SELECT id FROM customers WHERE distributor_id = ?1 AND id = ?2", String(id));
+  if (!c) throw new HttpError(400, "We couldn't find that customer.");
+  return c.id;
+}
+// POST /api/box-ideas  { customer_id?, idea }
+route("POST", "/api/box-ideas", async (ctx) => {
+  const body = await readJson<{ customer_id?: string; idea?: string }>(ctx.request);
+  const idea = text(body.idea, 500);
+  if (!idea) throw new HttpError(400, "What's the box idea?");
+  const id = newId();
+  await ctx.db.run(
+    "INSERT INTO box_ideas (distributor_id, id, customer_id, idea) VALUES (?1, ?2, ?3, ?4)",
+    id, await boxCustomer(ctx, body.customer_id), idea,
+  );
+  return json({ id }, 201);
+});
+// PUT /api/box-ideas/:id  { idea?, status? }
+route("PUT", "/api/box-ideas/:id", async (ctx) => {
+  const body = await readJson<{ idea?: string; status?: string }>(ctx.request);
+  if (body.status && !BOX_STATUSES.includes(body.status)) throw new HttpError(400, "Which status is that?");
+  const res = await ctx.db.run(
+    "UPDATE box_ideas SET idea = COALESCE(?3, idea), status = COALESCE(?4, status) WHERE distributor_id = ?1 AND id = ?2",
+    ctx.params.id, text(body.idea, 500), body.status ?? null,
+  );
+  if (!res.meta.changes) throw new HttpError(404, "We couldn't find that idea.");
+  return json({ ok: true });
+});
+// DELETE /api/box-ideas/:id
+route("DELETE", "/api/box-ideas/:id", async (ctx) => {
+  await ctx.db.run("DELETE FROM box_ideas WHERE distributor_id = ?1 AND id = ?2", ctx.params.id);
+  return json({ ok: true });
+});
+
+// GET /api/settings
+route("GET", "/api/settings", async (ctx) => {
+  const s = await loadSettings(ctx);
+  const [profile, tiers, templates, square] = await Promise.all([
+    ctx.db.first("SELECT display_name, business_name, timezone FROM distributors WHERE id = ?1"),
+    ctx.db.all("SELECT min_cents, gift FROM gift_tiers WHERE distributor_id = ?1 ORDER BY min_cents"),
+    loadTemplates(ctx),
+    ctx.db.first("SELECT 1 AS yes FROM square_connections WHERE distributor_id = ?1"),
+  ]);
+  const { today, timezone, ...rules } = s;
+  return json({ email: ctx.member.email, profile, rules, tiers, templates, squareConnected: !!square });
+});
+
+const RULES: [keyof RulesIn, number, number][] = [
+  ["follow_up_1_days", 1, 365], ["follow_up_2_days", 1, 365], ["follow_up_3_days", 1, 730], ["win_back_days", 14, 730],
+  ["club_items_needed", 1, 100], ["club_discount_pct", 1, 100], ["club_months", 1, 24],
+  ["club_max_item_discount_pct", 0, 100], ["club_mini_under_cents", 0, 100_00],
+];
+type RulesIn = {
+  follow_up_1_days: number; follow_up_2_days: number; follow_up_3_days: number; win_back_days: number;
+  club_items_needed: number; club_discount_pct: number; club_months: number;
+  club_max_item_discount_pct: number; club_mini_under_cents: number;
+};
+
+// PUT /api/settings  { profile, rules, tiers, templates }
+route("PUT", "/api/settings", async (ctx) => {
+  const body = await readJson<{
+    profile?: { display_name?: string; business_name?: string; timezone?: string };
+    rules?: Partial<RulesIn>; tiers?: { min_cents?: number; gift?: string }[]; templates?: Record<string, string>;
+  }>(ctx.request);
+  const st: D1PreparedStatement[] = [];
+
+  if (body.profile) {
+    const name = text(body.profile.display_name, 80);
+    if (!name) throw new HttpError(400, "Please add your name.");
+    const tz = text(body.profile.timezone, 60) ?? "America/Chicago";
+    try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); } catch { throw new HttpError(400, "That time zone isn't one we know."); }
+    st.push(ctx.db.prepare("UPDATE distributors SET display_name = ?2, business_name = ?3, timezone = ?4 WHERE id = ?1",
+      name, text(body.profile.business_name, 120), tz));
+  }
+
+  if (body.rules) {
+    const v: number[] = [];
+    for (const [key, min, max] of RULES) {
+      const n = Math.round(Number(body.rules[key]));
+      if (!Number.isFinite(n) || n < min || n > max) throw new HttpError(400, `Please check ${labelFor(key)}.`);
+      v.push(n);
+    }
+    if (!(v[0] < v[1] && v[1] < v[2])) throw new HttpError(400, "Each check-in should come after the one before it.");
+    st.push(ctx.db.prepare(
+      `INSERT INTO settings (distributor_id, follow_up_1_days, follow_up_2_days, follow_up_3_days, win_back_days, club_items_needed,
+                             club_discount_pct, club_months, club_max_item_discount_pct, club_mini_under_cents)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+       ON CONFLICT (distributor_id) DO UPDATE SET follow_up_1_days = ?2, follow_up_2_days = ?3, follow_up_3_days = ?4,
+         win_back_days = ?5, club_items_needed = ?6, club_discount_pct = ?7, club_months = ?8,
+         club_max_item_discount_pct = ?9, club_mini_under_cents = ?10`,
+      ...v,
+    ));
+  }
+
+  if (body.tiers) {
+    const tiers = body.tiers
+      .map((t) => ({ cents: Math.round(Number(t.min_cents)), gift: text(t.gift, 200) }))
+      .filter((t) => t.gift || t.cents);
+    if (tiers.length > 8) throw new HttpError(400, "Please keep it to 8 gift tiers.");
+    const seen = new Set<number>();
+    for (const t of tiers) {
+      if (!Number.isFinite(t.cents) || t.cents <= 0 || t.cents > 10_000_00) throw new HttpError(400, "Each gift tier needs an amount.");
+      if (!t.gift) throw new HttpError(400, "Each gift tier needs a gift.");
+      if (seen.has(t.cents)) throw new HttpError(400, "Two gift tiers have the same amount.");
+      seen.add(t.cents);
+    }
+    st.push(ctx.db.prepare("DELETE FROM gift_tiers WHERE distributor_id = ?1"));
+    for (const t of tiers) {
+      st.push(ctx.db.prepare("INSERT INTO gift_tiers (distributor_id, id, min_cents, gift) VALUES (?1, ?2, ?3, ?4)", newId(), t.cents, t.gift));
+    }
+  }
+
+  if (body.templates) {
+    for (const kind of TEMPLATE_KINDS) {
+      const b = text(body.templates[kind], 1000);
+      if (!b) continue;
+      st.push(ctx.db.prepare(
+        `INSERT INTO message_templates (distributor_id, id, kind, body) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT (distributor_id, kind) DO UPDATE SET body = ?4`,
+        newId(), kind, b,
+      ));
+    }
+  }
+
+  if (st.length) await ctx.db.batch(st);
+  return json({ ok: true });
+});
+
+function labelFor(key: string) {
+  return ({
+    follow_up_1_days: "the first check-in", follow_up_2_days: "the second check-in", follow_up_3_days: "the third check-in",
+    win_back_days: "the win-back days", club_items_needed: "items needed", club_discount_pct: "the reward percent",
+    club_months: "how many months the reward lasts", club_max_item_discount_pct: "the discount limit",
+    club_mini_under_cents: "the mini price",
+  } as Record<string, string>)[key] ?? key;
+}

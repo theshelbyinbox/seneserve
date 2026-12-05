@@ -6,6 +6,8 @@ import { route, match } from "./router";
 import "./customers";
 import "./catalog";
 import "./orders";
+import "./care";
+import "./rewards";
 
 route("GET", "/api/me", async ({ db, member }) => {
   const d = await db.first<{ display_name: string; business_name: string | null; photo_url: string | null; timezone: string }>(

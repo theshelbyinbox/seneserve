@@ -45,7 +45,7 @@
   <template x-for="g in groups()" :key="g.month">
     <section class="flex flex-col gap-md" :aria-label="fmtMonthLong(g.month)">
       <h2 class="font-headline text-headline-md" x-text="fmtMonthLong(g.month)"></h2>
-      <div class="grid lg:grid-cols-2 gap-md">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-md">
         <template x-for="(o, i) in g.orders" :key="o.id">
           <div class="relative">
             <label x-show="selecting" class="absolute top-lg left-lg z-10 w-6 h-6 flex items-center justify-center">

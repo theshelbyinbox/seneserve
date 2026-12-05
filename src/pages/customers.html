@@ -39,7 +39,7 @@
     <p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" x-text="error"></p>
   </template>
 
-  <section aria-label="Customer directory" class="grid lg:grid-cols-2 gap-md items-stretch">
+  <section aria-label="Customer directory" class="grid grid-cols-1 lg:grid-cols-2 gap-md items-stretch">
     <template x-for="(c, i) in customers" :key="c.id">
       <a :href="'/customer?id=' + c.id" :class="tint(i).card"
          class="border rounded-xl p-lg lg:p-xl flex items-center justify-between gap-md hover:border-primary">

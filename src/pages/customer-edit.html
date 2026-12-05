@@ -12,7 +12,7 @@
   <main class="px-lg py-xl lg:p-3xl max-w-5xl">
     <form x-show="ready" @submit.prevent="save()" class="flex flex-col gap-lg">
       <p x-show="error" x-text="error" class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" role="alert"></p>
-      <div class="grid lg:grid-cols-2 gap-lg items-start">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-lg items-start">
         <section class="bg-sky-container/65 border border-sky/25 rounded-xl p-xl flex flex-col gap-lg">
           <h2 class="font-headline text-headline-md">Contact info</h2>
           <label class="flex flex-col gap-xs">

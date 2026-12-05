@@ -1,0 +1,171 @@
+// Today, Follow-Ups and Win-Back: who would love to hear from her, and what she might say.
+import { route, readJson, type Ctx } from "./router";
+import { json, HttpError } from "./http";
+import { newId } from "./db";
+import { addDays } from "./dates";
+import { loadSettings } from "./settings";
+import { loadTemplates, fill } from "./messages";
+
+const text = (v: unknown, max = 1000) => {
+  if (typeof v !== "string") return null;
+  const t = v.trim().slice(0, max);
+  return t === "" ? null : t;
+};
+
+// The product a follow-up is about: the run-out product, or the first item of the order.
+const PRODUCT_SQL = `COALESCE(
+  (SELECT p.master_name FROM products p WHERE p.distributor_id = ?1 AND p.id = f.product_id),
+  (SELECT oi.name FROM order_items oi WHERE oi.distributor_id = ?1 AND oi.order_id = f.order_id ORDER BY oi.rowid LIMIT 1))`;
+
+const FOLLOW_UP_COLUMNS = `f.id, f.kind, f.due_on, f.status, f.done_at, f.note, f.order_id,
+  c.id AS customer_id, c.first_name, c.last_name, c.phone, c.messenger_url, ${PRODUCT_SQL} AS product`;
+
+function tabWhere(tab: string) {
+  switch (tab) {
+    case "week": return "f.status = 'open' AND f.due_on > ?2 AND f.due_on <= ?3";
+    case "later": return "f.status = 'open' AND f.due_on > ?3 AND ?2 IS NOT NULL";
+    case "done": return "f.status IN ('done', 'skipped') AND f.kind <> 'logged'";
+    default: return "f.status = 'open' AND f.due_on <= ?2";
+  }
+}
+
+async function followUps(ctx: Ctx, tab: string, limit: number, today: string) {
+  const templates = await loadTemplates(ctx);
+  const order = tab === "done" ? "COALESCE(f.done_at, f.due_on) DESC" : "f.due_on ASC, lower(c.first_name)";
+  const rows = await ctx.db.all<Record<string, string | null>>(
+    `SELECT ${FOLLOW_UP_COLUMNS} FROM follow_ups f
+       JOIN customers c ON c.id = f.customer_id AND c.distributor_id = ?1 AND c.archived_at IS NULL
+      WHERE f.distributor_id = ?1 AND ${tabWhere(tab)}
+      ORDER BY ${order} LIMIT ${limit}`,
+    // D1 wants exactly the parameters a query uses: "done" uses none, "today" only ?2.
+    ...(tab === "done" ? [] : tab === "week" || tab === "later" ? [today, addDays(today, 7)] : [today]),
+  );
+  return rows.map((r) => ({ ...r, message: fill(templates[r.kind!] ?? templates.follow_up_1, r) }));
+}
+
+async function followUpCounts(ctx: Ctx, today: string) {
+  const r = await ctx.db.first<Record<string, number>>(
+    `SELECT SUM(f.status = 'open' AND f.due_on <= ?2) AS today,
+            SUM(f.status = 'open' AND f.due_on > ?2 AND f.due_on <= ?3) AS week,
+            SUM(f.status = 'open' AND f.due_on > ?3) AS later
+       FROM follow_ups f JOIN customers c ON c.id = f.customer_id AND c.distributor_id = ?1 AND c.archived_at IS NULL
+      WHERE f.distributor_id = ?1`,
+    today, addDays(today, 7),
+  );
+  return { today: r?.today ?? 0, week: r?.week ?? 0, later: r?.later ?? 0 };
+}
+
+// GET /api/follow-ups?tab=today|week|later|done
+route("GET", "/api/follow-ups", async (ctx) => {
+  const s = await loadSettings(ctx);
+  const tab = ctx.url.searchParams.get("tab") ?? "today";
+  const [items, counts] = await Promise.all([followUps(ctx, tab, tab === "done" ? 60 : 200, s.today), followUpCounts(ctx, s.today)]);
+  return json({ items, counts, today: s.today });
+});
+
+async function updateFollowUp(ctx: Ctx, sql: string, ...params: unknown[]) {
+  const res = await ctx.db.run(`UPDATE follow_ups SET ${sql} WHERE distributor_id = ?1 AND id = ?2`, ctx.params.id, ...params);
+  if (!res.meta.changes) throw new HttpError(404, "We couldn't find that follow-up.");
+  return json({ ok: true });
+}
+
+// POST /api/follow-ups/:id/done  { note? }
+route("POST", "/api/follow-ups/:id/done", async (ctx) => {
+  const { note } = await readJson<{ note?: string }>(ctx.request);
+  return updateFollowUp(ctx, "status = 'done', done_at = datetime('now'), note = COALESCE(?3, note)", text(note));
+});
+// POST /api/follow-ups/:id/snooze  { days }
+route("POST", "/api/follow-ups/:id/snooze", async (ctx) => {
+  const { days } = await readJson<{ days?: number }>(ctx.request);
+  const n = Math.max(1, Math.min(60, Math.round(Number(days ?? 3)) || 3));
+  const s = await loadSettings(ctx);
+  return updateFollowUp(ctx, "status = 'open', due_on = ?3", addDays(s.today, n));
+});
+// POST /api/follow-ups/:id/skip
+route("POST", "/api/follow-ups/:id/skip", async (ctx) => updateFollowUp(ctx, "status = 'skipped', done_at = datetime('now')"));
+// POST /api/follow-ups/:id/reopen
+route("POST", "/api/follow-ups/:id/reopen", async (ctx) => updateFollowUp(ctx, "status = 'open', done_at = NULL"));
+
+// Customers who haven't ordered in win_back_days, and haven't had a gentle check-in since.
+async function winBackList(ctx: Ctx, today: string, winBackDays: number, limit: number) {
+  const templates = await loadTemplates(ctx);
+  const cutoff = addDays(today, -winBackDays);
+  const rows = await ctx.db.all<Record<string, string | number | null>>(
+    `SELECT c.id, c.first_name, c.last_name, c.phone, c.messenger_url, x.last_order_on,
+            (SELECT group_concat(name, ' + ') FROM (SELECT oi.name FROM order_items oi JOIN orders o ON o.id = oi.order_id
+               WHERE o.distributor_id = ?1 AND o.customer_id = c.id AND o.sold_on = x.last_order_on ORDER BY oi.rowid LIMIT 3)) AS last_items
+       FROM customers c
+       JOIN (SELECT customer_id, MAX(sold_on) AS last_order_on FROM orders WHERE distributor_id = ?1 GROUP BY customer_id) x
+         ON x.customer_id = c.id
+      WHERE c.distributor_id = ?1 AND c.archived_at IS NULL AND x.last_order_on < ?2
+        AND NOT EXISTS (SELECT 1 FROM follow_ups f WHERE f.distributor_id = ?1 AND f.customer_id = c.id
+                         AND f.kind = 'win_back' AND f.status IN ('done', 'skipped') AND f.due_on >= ?2)
+      ORDER BY x.last_order_on ASC LIMIT ${limit}`,
+    cutoff,
+  );
+  const dayMs = 86_400_000;
+  return rows.map((r) => ({
+    ...r,
+    days: Math.round((Date.parse(today) - Date.parse(String(r.last_order_on))) / dayMs),
+    message: fill(templates.win_back, { first_name: String(r.first_name), product: String(r.last_items ?? "").split(" + ")[0] }),
+  }));
+}
+
+// GET /api/win-back
+route("GET", "/api/win-back", async (ctx) => {
+  const s = await loadSettings(ctx);
+  return json({ items: await winBackList(ctx, s.today, s.win_back_days, 200), winBackDays: s.win_back_days });
+});
+
+// POST /api/win-back/:id/done  { skip? }  she reached out (or chose not to); quiet until the next 90 days pass
+route("POST", "/api/win-back/:id/done", async (ctx) => {
+  const { skip } = await readJson<{ skip?: boolean }>(ctx.request);
+  const c = await ctx.db.first("SELECT id FROM customers WHERE distributor_id = ?1 AND id = ?2", ctx.params.id);
+  if (!c) throw new HttpError(404, "We couldn't find that customer.");
+  const s = await loadSettings(ctx);
+  await ctx.db.run(
+    `INSERT INTO follow_ups (distributor_id, id, customer_id, kind, due_on, status, done_at) VALUES (?1, ?2, ?3, 'win_back', ?4, ?5, datetime('now'))`,
+    newId(), ctx.params.id, s.today, skip ? "skipped" : "done",
+  );
+  return json({ ok: true });
+});
+
+// GET /api/today  everything the Today screen shows, in one trip
+route("GET", "/api/today", async (ctx) => {
+  const s = await loadSettings(ctx);
+  const month = s.today.slice(0, 7);
+  const weekEnd = addDays(s.today, 7);
+  const [counts, top, rewards, glance, birthdays, recent] = await Promise.all([
+    followUpCounts(ctx, s.today),
+    followUps(ctx, "today", 3, s.today),
+    ctx.db.all(
+      `SELECT r.id, r.earned_on, r.expires_on, r.status, c.id AS customer_id, c.first_name, c.last_name
+         FROM club_rewards r JOIN customers c ON c.id = r.customer_id AND c.distributor_id = ?1
+        WHERE r.distributor_id = ?1 AND r.status = 'not_notified' AND r.expires_on >= ?2
+        ORDER BY r.earned_on DESC LIMIT 5`,
+      s.today,
+    ),
+    ctx.db.first<{ orders: number; sales: number; new_faces: number }>(
+      `SELECT (SELECT COUNT(*) FROM orders WHERE distributor_id = ?1 AND substr(sold_on, 1, 7) = ?2) AS orders,
+              (SELECT COALESCE(SUM(total_cents), 0) FROM orders WHERE distributor_id = ?1 AND substr(sold_on, 1, 7) = ?2) AS sales,
+              (SELECT COUNT(*) FROM customers WHERE distributor_id = ?1 AND archived_at IS NULL AND substr(COALESCE(customer_since, created_at), 1, 7) = ?2) AS new_faces`,
+      month,
+    ),
+    ctx.db.all<{ id: string; first_name: string; last_name: string | null; birthday: string }>(
+      `SELECT id, first_name, last_name, birthday FROM customers
+        WHERE distributor_id = ?1 AND archived_at IS NULL AND birthday IS NOT NULL
+          AND (birthday BETWEEN substr(?2, 6, 5) AND substr(?3, 6, 5)
+               OR (substr(?3, 6, 5) < substr(?2, 6, 5) AND (birthday >= substr(?2, 6, 5) OR birthday <= substr(?3, 6, 5))))
+        ORDER BY CASE WHEN birthday >= substr(?2, 6, 5) THEN 0 ELSE 1 END, birthday LIMIT 10`,
+      s.today, weekEnd,
+    ),
+    ctx.db.all(
+      `SELECT o.id, o.total_cents, o.sold_on, o.invoiced_at, o.ordered_senegence_at, o.shipped_at, o.delivered_at,
+              c.first_name, c.last_name,
+              (SELECT group_concat(oi.name, ' + ') FROM order_items oi WHERE oi.distributor_id = ?1 AND oi.order_id = o.id) AS items
+         FROM orders o LEFT JOIN customers c ON c.id = o.customer_id AND c.distributor_id = ?1
+        WHERE o.distributor_id = ?1 ORDER BY o.sold_on DESC, o.number DESC LIMIT 3`,
+    ),
+  ]);
+  return json({ today: s.today, counts, followUps: top, rewards, glance, birthdays, recent });
+});
