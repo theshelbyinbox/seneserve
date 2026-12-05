@@ -41,19 +41,21 @@
 
   <section aria-label="Customer directory" class="grid grid-cols-1 lg:grid-cols-2 gap-md items-stretch">
     <template x-for="(c, i) in customers" :key="c.id">
-      <a :href="'/customer?id=' + c.id" :class="tint(i).card"
-         class="border rounded-xl p-lg lg:p-xl flex items-center justify-between gap-md hover:border-primary">
+      <a :href="'/customer?id=' + c.id"
+         class="bg-surface-container-lowest border border-outline-variant rounded-xl p-lg lg:p-xl flex items-center justify-between gap-md hover:border-primary">
         <span class="flex items-center gap-md min-w-0">
-          <span :class="tint(i).avatar" class="w-11 h-11 rounded-full border border-outline-variant flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(c))"></span>
+          <span class="w-11 h-11 rounded-full bg-surface-container border border-outline-variant text-on-surface flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(c))"></span>
           <span class="flex flex-col gap-xs min-w-0">
             <span class="font-title text-title-md truncate" x-text="shortName(c)"></span>
             <span class="text-body-sm text-on-surface-variant truncate"
-                  x-text="c.last_order_on ? fmtDate(c.last_order_on) + (c.last_item ? ' · ' + c.last_item : '') : (c.favorites || 'No orders yet')"></span>
+                  x-text="c.last_order_on ? fmtDate(c.last_order_on) + (c.last_item ? ' · ' + c.last_item : '') : (c.favorites || c.phone || c.email || 'Add her favorites anytime')"></span>
           </span>
         </span>
-        <span class="font-label text-label-md tabular-nums shrink-0 rounded-full"
-              :class="c.club_ready ? 'bg-pink-container text-on-pink-container px-md py-xs' : 'text-on-surface-variant'"
-              x-text="c.club_ready ? '30% ready' : Math.min(c.club_items, clubNeeded) + ' of ' + clubNeeded"></span>
+        <span class="flex flex-col items-end gap-xs shrink-0">
+          <span class="font-label text-label-md rounded-full px-md py-xs whitespace-nowrap" :class="status(c).cls" x-text="status(c).label"></span>
+          <span x-show="!c.club_ready && c.last_order_on" class="text-body-sm text-on-surface-variant tabular-nums whitespace-nowrap"
+                x-text="Math.min(c.club_items, clubNeeded) + ' of ' + clubNeeded + ' to 30%'"></span>
+        </span>
       </a>
     </template>
   </section>
@@ -71,7 +73,15 @@
 <script>
   function customersPage() {
     return {
-      q: "", filter: query("filter") || "all", customers: [], total: 0, clubNeeded: 10, loaded: false, error: "",
+      q: "", filter: query("filter") || "all", customers: [], total: 0, clubNeeded: 10, quietSince: "", loaded: false, error: "",
+      // One tag per card, most useful first. The color lives in the tag, so the cards stay calm.
+      status(c) {
+        if (c.club_ready) return { label: "30% ready", cls: "bg-pink-container text-on-pink-container" };
+        if (c.follow_up_due) return { label: "Check-in due", cls: "bg-sky-container text-on-sky-container" };
+        if (!c.last_order_on) return { label: "No orders yet", cls: "bg-surface-container text-on-surface-variant" };
+        if (this.quietSince && c.last_order_on < this.quietSince) return { label: "Quiet lately", cls: "bg-amber-container text-on-amber-container" };
+        return { label: "Active", cls: "bg-teal-container text-on-teal-container" };
+      },
       filters: [
         { key: "all", label: "All", cls: "bg-surface-container-low text-on-surface border-outline-variant" },
         { key: "follow_up", label: "Needs a follow-up", cls: "bg-sky-container text-on-sky-container border-sky/25" },
@@ -82,7 +92,7 @@
       async load() {
         try {
           const data = await api(`/customers?q=${encodeURIComponent(this.q)}&filter=${this.filter}`);
-          Object.assign(this, { customers: data.customers, total: data.total, clubNeeded: data.clubNeeded, error: "" });
+          Object.assign(this, { customers: data.customers, total: data.total, clubNeeded: data.clubNeeded, quietSince: data.quietSince, error: "" });
         } catch (e) { this.error = e.message; }
         this.loaded = true;
       },

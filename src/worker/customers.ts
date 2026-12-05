@@ -100,14 +100,16 @@ route("GET", "/api/customers", async (ctx) => {
   }
 
   const rows = await ctx.db.all(
-    `SELECT c.id, c.first_name, c.last_name, c.favorites,
+    `SELECT c.id, c.first_name, c.last_name, c.favorites, c.phone, c.email,
             (SELECT MAX(o.sold_on) FROM orders o WHERE o.distributor_id = ?1 AND o.customer_id = c.id) AS last_order_on,
             (SELECT oi.name FROM order_items oi JOIN orders o ON o.id = oi.order_id
               WHERE o.distributor_id = ?1 AND o.customer_id = c.id
               ORDER BY o.sold_on DESC, oi.rowid LIMIT 1) AS last_item,
             ${CLUB_PROGRESS_SQL} AS club_items,
             EXISTS (SELECT 1 FROM club_rewards r WHERE r.distributor_id = ?1 AND r.customer_id = c.id
-                     AND r.status IN ('not_notified', 'notified') AND r.expires_on >= ?2) AS club_ready
+                     AND r.status IN ('not_notified', 'notified') AND r.expires_on >= ?2) AS club_ready,
+            EXISTS (SELECT 1 FROM follow_ups f WHERE f.distributor_id = ?1 AND f.customer_id = c.id
+                     AND f.status = 'open' AND f.due_on <= ?2) AS follow_up_due
        FROM customers c
       WHERE ${where.join(" AND ")}
       ORDER BY lower(c.first_name), lower(COALESCE(c.last_name, ''))
@@ -117,7 +119,7 @@ route("GET", "/api/customers", async (ctx) => {
   const total = await ctx.db.first<{ n: number }>(
     "SELECT COUNT(*) AS n FROM customers WHERE distributor_id = ?1 AND archived_at IS NULL",
   );
-  return json({ customers: rows, total: total?.n ?? 0, clubNeeded });
+  return json({ customers: rows, total: total?.n ?? 0, clubNeeded, quietSince: addDays(today, -winBackDays) });
 });
 
 // GET /api/customers/:id  (everything the Customer Card shows)
