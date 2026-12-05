@@ -28,6 +28,8 @@ const page = (list, body, key) => {
   return out;
 };
 let invoiceVersion = 0;
+const contacts = new Map(); // Square customer id -> has email or phone
+const badPhone = (b) => b.phone_number && (b.phone_number.startsWith("+1555") || !b.phone_number.startsWith("+"));
 http.createServer(async (req, res) => {
   let raw = ""; for await (const c of req) raw += c;
   const body = raw ? JSON.parse(raw) : {};
@@ -49,11 +51,20 @@ http.createServer(async (req, res) => {
   if (p === "/v2/locations/main") return send(200, { location: { id: "LOC1" } });
   if (p === "/v2/customers/search") return send(200, page(customers, body, "customers"));
   if (p.startsWith("/v2/customers/") && req.method === "GET") return send(200, { customer: customers.find((c) => c.id === p.split("/")[3]) });
-  if (p === "/v2/customers") return send(200, { customer: { id: "NEWSQC-" + body.reference_id } });
+  if (p === "/v2/customers" || (p.startsWith("/v2/customers/") && req.method === "PUT")) {
+    if (badPhone(body)) return send(400, { errors: [{ code: "INVALID_PHONE_NUMBER", detail: "Expected phone_number to be a valid phone number" }] });
+    const id = req.method === "PUT" ? p.split("/")[3] : "NEWSQC-" + body.reference_id;
+    contacts.set(id, !!(body.email_address || body.phone_number));
+    log.push("CUSTOMER " + JSON.stringify(body));
+    return send(200, { customer: { id } });
+  }
   if (p === "/v2/catalog/search") return send(200, page(items, body, "objects"));
   if (p === "/v2/orders/search") return send(200, page(orders, body, "orders"));
   if (p === "/v2/orders" && req.method === "POST") { log.push("ORDER " + JSON.stringify(body.order)); return send(200, { order: { id: "MADE-" + body.idempotency_key } }); }
   if (p.startsWith("/v2/orders/")) return send(200, { order: orders.find((o) => o.id === p.split("/")[3]) });
+  if (p === "/v2/invoices" && !contacts.get(body.invoice.primary_recipient.customer_id)) {
+    return send(400, { errors: [{ code: "BAD_REQUEST", detail: "Payer email or phone number is required" }] });
+  }
   if (p === "/v2/invoices") { log.push("INVOICE " + JSON.stringify(body.invoice)); return send(200, { invoice: { id: "INV-" + body.idempotency_key, version: invoiceVersion } }); }
   if (p.endsWith("/publish")) return send(200, { invoice: { id: p.split("/")[3], public_url: "https://squareup.com/pay-invoice/mock123" } });
   if (p.startsWith("/v2/invoices/")) return send(200, { invoice: { id: p.split("/")[3], status: "PAID", updated_at: now } });

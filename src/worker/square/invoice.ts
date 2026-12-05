@@ -14,9 +14,23 @@ interface CustomerRow { id: string; first_name: string; last_name: string | null
 
 const money = (amount: number) => ({ amount, currency: "USD" });
 
+/** "(512) 555-0142" -> "+15125550142". Square wants full international numbers. */
+export function e164(phone: string | null | undefined): string | null {
+  if (!phone) return null;
+  const digits = phone.replace(/\D/g, "");
+  if (phone.trim().startsWith("+") && digits.length >= 8) return `+${digits}`;
+  if (digits.length === 10) return `+1${digits}`;
+  if (digits.length === 11 && digits.startsWith("1")) return `+${digits}`;
+  return null;
+}
+const emailOk = (e: string | null | undefined) => !!e && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+const isPhoneProblem = (err: unknown) =>
+  err instanceof SquareError && err.status === 400 && /phone/i.test(`${err.code} ${err.detail}`);
+
 // POST /api/orders/:id/invoice  { due_days? }
 route("POST", "/api/orders/:id/invoice", async (ctx) => {
-  const { due_days } = await readJson<{ due_days?: number }>(ctx.request);
+  const body = await readJson<{ due_days?: number; email?: string; phone?: string }>(ctx.request);
+  const due_days = body.due_days;
   const sq = await Square.for(ctx.env, ctx.db);
   if (!sq || sq.conn.status !== "connected") throw new HttpError(409, "Connect Square first, under More, then Square Sync.");
   if (!sq.locationId) throw new HttpError(409, "Square didn't share a location, so it can't send invoices yet.");
@@ -41,24 +55,54 @@ route("POST", "/api/orders/:id/invoice", async (ctx) => {
     ),
   ]);
   if (!customer) throw new HttpError(400, "This order needs a customer before it can be invoiced.");
+
+  // Square needs a way to reach her: an email or a cell number. Save any she typed in the invoice box first.
+  const newEmail = body.email?.trim() || null, newPhone = body.phone?.trim() || null;
+  if (newEmail && !emailOk(newEmail)) throw new HttpError(400, "That email doesn't look quite right. Please check it.");
+  if (newPhone && !e164(newPhone)) throw new HttpError(400, "That cell number doesn't look quite right. Please include the area code.");
+  if (newEmail || newPhone) {
+    await ctx.db.run(
+      "UPDATE customers SET email = COALESCE(?3, email), phone = COALESCE(?4, phone), updated_at = datetime('now') WHERE distributor_id = ?1 AND id = ?2",
+      customer.id, newEmail, newPhone,
+    );
+    customer.email = newEmail ?? customer.email;
+    customer.phone = newPhone ?? customer.phone;
+  }
+  const email = emailOk(customer.email) ? customer.email!.trim() : null;
+  const phone = e164(customer.phone);
+  if (!email && !phone) {
+    throw new HttpError(400, `Square needs ${customer.first_name}'s email or cell number to make an invoice. Add one above and try again.`);
+  }
   const s = await loadSettings(ctx);
 
   try {
-    // 1. Make sure she's a customer in Square too.
-    let squareCustomer = customer.square_customer_id;
-    if (!squareCustomer) {
-      const base = { idempotency_key: `cust-${customer.id}`, given_name: customer.first_name, family_name: customer.last_name ?? undefined,
-                     email_address: customer.email ?? undefined, reference_id: customer.id };
-      let made = await sq.call<{ customer?: { id: string } }>("POST", "/v2/customers", { ...base, phone_number: customer.phone ?? undefined })
-        .catch(async (err) => {
-          // Square is picky about phone formats; try again without it rather than fail.
-          if (err instanceof SquareError && err.status === 400 && customer.phone) {
-            return sq.call<{ customer?: { id: string } }>("POST", "/v2/customers", { ...base, idempotency_key: `cust2-${customer.id}` });
+    // 1. Make sure she's a customer in Square too, with her email or cell number on file there.
+    const contactSets = [
+      { email_address: email ?? undefined, phone_number: phone ?? undefined },
+      ...(email && phone ? [{ email_address: email, phone_number: undefined }] : []), // if Square turns down the number
+    ];
+    const withContact = async <T>(attempt: (contact: (typeof contactSets)[number], i: number) => Promise<T>): Promise<T> => {
+      for (let i = 0; ; i++) {
+        try { return await attempt(contactSets[i], i); }
+        catch (err) {
+          if (isPhoneProblem(err) && i + 1 < contactSets.length) continue;
+          if (isPhoneProblem(err)) {
+            throw new HttpError(400, `Square didn't accept ${customer.phone} as a cell number. Please double-check it, or add her email instead.`);
           }
           throw err;
-        });
+        }
+      }
+    };
+    let squareCustomer = customer.square_customer_id;
+    if (!squareCustomer) {
+      const made = await withContact((contact, i) => sq.call<{ customer?: { id: string } }>("POST", "/v2/customers", {
+        idempotency_key: `cust-${customer.id}-${i}-${email ?? ""}-${phone ?? ""}`.slice(0, 120),
+        given_name: customer.first_name, family_name: customer.last_name ?? undefined, reference_id: customer.id, ...contact,
+      }));
       squareCustomer = made.customer!.id;
       await ctx.db.run("UPDATE customers SET square_customer_id = ?3 WHERE distributor_id = ?1 AND id = ?2", customer.id, squareCustomer);
+    } else {
+      await withContact((contact) => sq.call("PUT", `/v2/customers/${encodeURIComponent(squareCustomer!)}`, contact));
     }
 
     // 2. The order, line by line, with her discounts and shipping, so the total matches SeneServe.

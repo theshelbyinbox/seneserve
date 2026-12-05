@@ -45,6 +45,16 @@
               <a x-show="o.square_invoice_url" :href="o.square_invoice_url" target="_blank" rel="noopener" class="text-body-sm text-primary underline underline-offset-4 break-all" x-text="o.square_invoice_url"></a>
             </div>
           </div>
+          <div x-show="!o.square_invoice_url && needContact()" class="flex flex-col gap-sm">
+            <p class="text-body-sm text-pretty" x-text="'Square sends the invoice to ' + (customer ? customer.first_name : 'her') + ', so it needs her email or cell number. One is enough.'"></p>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-sm">
+              <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Her email</span>
+                <input x-model="contact.email" type="email" inputmode="email" autocomplete="off" placeholder="name@example.com" class="field"></label>
+              <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Her cell number</span>
+                <input x-model="contact.phone" type="tel" inputmode="tel" autocomplete="off" placeholder="(512) 555-0142" class="field"></label>
+            </div>
+          </div>
+          <p x-show="invoiceError" x-text="invoiceError" class="bg-pink-container text-on-pink-container rounded-lg p-md text-body-sm" role="alert"></p>
           <div class="flex flex-wrap gap-sm">
             <button x-show="!o.square_invoice_url" type="button" @click="sendInvoice()" :disabled="busy"
                     class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:opacity-90 disabled:opacity-60">
@@ -199,13 +209,21 @@
       invoiceMessage() {
         return `Hi ${this.customer ? this.customer.first_name : ""}! Here's your invoice for order #${this.o.number}. Thank you so much! ${this.o.square_invoice_url}`;
       },
+      contact: { email: "", phone: "" }, invoiceError: "", contactProblem: false,
+      needContact() {
+        return this.contactProblem || !this.customer || (!this.customer.email && !this.customer.phone);
+      },
       async sendInvoice() {
-        this.busy = true;
+        this.busy = true; this.invoiceError = "";
         try {
-          await api(`/orders/${this.id}/invoice`, { method: "POST", body: {} });
+          await api(`/orders/${this.id}/invoice`, { method: "POST", body: { email: this.contact.email, phone: this.contact.phone } });
+          this.contactProblem = false; this.contact = { email: "", phone: "" };
           await this.load();
           toast("Your invoice is ready. Send her the link whenever you like.");
-        } catch (e) { toast(e.message); }
+        } catch (e) {
+          this.invoiceError = e.message;
+          if (/email|cell|phone/i.test(e.message)) this.contactProblem = true;
+        }
         this.busy = false;
       },
       async setPaid(paid) { if (await this.act(`/orders/${this.id}/paid`, { paid })) toast(paid ? "Marked paid." : "Paid undone."); },
