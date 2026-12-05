@@ -55,10 +55,24 @@ async function syncAll() {
 }
 const run = Date.now().toString(36); // keeps each run's sample data apart
 
+/**
+ * Sample data is made with the Sandbox test account's own access token (Developer Console > Credentials),
+ * so SeneServe itself never needs to ask Square for permission to change products or take payments.
+ * It checks that token belongs to the same test account SeneServe is connected to.
+ */
+async function sellerSquare() {
+  const vars = readVars();
+  if (!vars.SQUARE_SANDBOX_ACCESS_TOKEN) throw new Error("SQUARE_SANDBOX_ACCESS_TOKEN isn't in .dev.vars yet.");
+  const seller = square(vars.SQUARE_SANDBOX_ACCESS_TOKEN);
+  const { token, location } = await oauthToken();
+  const [a, b] = await Promise.all([seller("GET", "/v2/merchants/me"), square(token)("GET", "/v2/merchants/me")]);
+  if (a.merchant?.id !== b.merchant?.id) throw new Error("The Sandbox access token is for a different test account than the one SeneServe is connected to.");
+  return { sq: seller, location };
+}
+
 // ---------- 1. pull: Square -> SeneServe ----------
 async function pull() {
-  const { token, location } = await oauthToken();
-  const sq = square(token);
+  const { sq, location } = await sellerSquare();
   console.log("Making sample data in your Square Sandbox...");
   const people = [];
   for (const [i, last] of ["Avery", "Brooke", "Cora"].entries()) {
@@ -153,8 +167,7 @@ async function webhooks() {
 async function webhooks2(subId) {
   const vars = readVars();
   const appSq = square(vars.SQUARE_SANDBOX_ACCESS_TOKEN);
-  const { token, location } = await oauthToken();
-  const sq = square(token);
+  const { sq, location } = await sellerSquare();
   const before = d1("SELECT COUNT(*) AS n FROM webhook_events")[0].n;
 
   // A forged event must be refused.
