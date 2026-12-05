@@ -1,11 +1,179 @@
-<!--meta {"title": "Order Detail", "nav": "orders"} -->
-<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl">
-  <header class="flex flex-col gap-xs border-b border-outline-variant pb-lg">
-    <span class="font-label text-label-md text-primary">Orders</span>
-    <h1 class="font-display text-display-lg-mobile lg:text-display-lg">Order Detail</h1>
+<!--meta {"title": "Order", "nav": "orders"} -->
+<div x-data="orderPage()" x-init="load()">
+  <header class="px-lg lg:px-3xl pt-xl lg:pt-3xl pb-md flex items-center justify-between gap-md border-b border-outline-variant max-w-5xl">
+    <a href="/orders" class="inline-flex items-center gap-xs hover:text-primary min-h-10">
+      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+      <span class="font-label text-label-lg">Orders</span>
+    </a>
+    <a x-show="customer" :href="customer ? '/customer?id=' + customer.id : '#'" class="bg-surface-container-low border border-outline-variant rounded-full px-lg py-xs min-h-9 inline-flex items-center gap-xs hover:border-primary">
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">person</span><span class="font-label text-label-md">Her card</span>
+    </a>
   </header>
-  <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-sm">
-    <h2 class="font-headline text-headline-md">Coming soon</h2>
-    <p class="text-body-md text-on-surface-variant">One order, its items and each step. This screen arrives in piece 3.</p>
-  </section>
-</main>
+
+  <template x-if="error"><p class="m-lg lg:mx-3xl bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md max-w-5xl" x-text="error"></p></template>
+
+  <template x-if="o">
+    <main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl">
+      <section class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-md">
+        <div class="flex items-center gap-lg">
+          <span :class="tint(customer ? customer.id : '').avatar" class="w-14 h-14 rounded-full border border-primary/30 flex items-center justify-center font-display text-headline-md shrink-0" x-text="customer ? initials(fullName(customer)) : '?'"></span>
+          <div class="flex flex-col gap-xs">
+            <h1 class="font-display text-display-lg-mobile lg:text-display-lg" x-text="customer ? fullName(customer) : 'Order'"></h1>
+            <p class="text-body-sm text-on-surface-variant" x-text="'Order #' + o.number + ' · ' + fmtDate(o.sold_on, true) + (o.promo ? ' · ' + o.promo : '')"></p>
+          </div>
+        </div>
+        <div class="flex items-center gap-sm flex-wrap">
+          <span x-show="o.paid_at" class="font-label text-label-md rounded-full px-md py-xs bg-teal-container text-on-teal-container inline-flex items-center gap-xs">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">check_circle</span><span x-text="'Paid ' + fmtDate(o.paid_at)"></span></span>
+          <span x-show="!o.paid_at" class="font-label text-label-md rounded-full px-md py-xs bg-amber-container text-on-amber-container"
+                x-text="o.payment === 'square_invoice' ? 'Waiting on her Square payment' : 'Not paid yet'"></span>
+          <button x-show="!squareConnected" type="button" @click="setPaid(!o.paid_at)" :disabled="busy" class="font-label text-label-md text-primary underline underline-offset-4 px-xs min-h-9"
+                  x-text="o.paid_at ? 'Undo paid' : 'Mark paid'"></button>
+        </div>
+      </section>
+
+      <template x-if="earnedReward">
+        <p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md flex items-start gap-sm">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">favorite</span>
+          <span x-text="customer.first_name + ' earned her 30% off with this order. It\'s good through ' + fmtDate(earnedReward.expires_on, true) + '.'"></span>
+        </p>
+      </template>
+
+      <!-- Tracker -->
+      <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-lg" aria-label="Order progress">
+        <div class="flex items-center justify-between gap-md">
+          <h2 class="font-headline text-headline-md">On its way to her</h2>
+          <span :class="STEP_STYLE[o.step].cls" class="font-label text-label-md rounded-full px-md py-xs" x-text="STEP_STYLE[o.step].long"></span>
+        </div>
+        <ol class="grid grid-cols-1 sm:grid-cols-5 gap-sm sm:gap-0">
+          <template x-for="(s, i) in steps" :key="s.key">
+            <li class="flex sm:flex-col items-center sm:items-center gap-md sm:gap-sm relative sm:text-center">
+              <span x-show="i > 0" class="hidden sm:block absolute top-4 right-1/2 w-full h-0.5 -z-0" :class="o[s.column] ? 'bg-teal' : 'bg-outline-variant'" aria-hidden="true"></span>
+              <span class="relative z-10 w-8 h-8 rounded-full flex items-center justify-center shrink-0 border-2"
+                    :class="o[s.column] ? 'bg-teal border-teal text-on-teal' : (i === nextIndex() ? 'bg-surface-container-lowest border-primary text-primary' : 'bg-surface-container-lowest border-outline-variant text-on-surface-variant')">
+                <span x-show="o[s.column]" class="material-symbols-outlined text-[18px]" aria-hidden="true">check</span>
+                <span x-show="!o[s.column]" class="w-2 h-2 rounded-full" :class="i === nextIndex() ? 'bg-primary' : 'bg-outline-variant'" aria-hidden="true"></span>
+              </span>
+              <span class="flex flex-col">
+                <span class="font-label text-label-md" x-text="s.label"></span>
+                <span class="text-body-sm text-on-surface-variant" x-text="o[s.column] ? fmtDate(o[s.column]) : 'Not yet'"></span>
+              </span>
+            </li>
+          </template>
+        </ol>
+        <div class="flex flex-col sm:flex-row gap-sm">
+          <button x-show="nextIndex() >= 0" type="button" @click="step(steps[nextIndex()].key)" :disabled="busy"
+                  class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-12 inline-flex items-center justify-center gap-xs">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">check</span>
+            <span class="font-label text-label-lg" x-text="nextIndex() >= 0 ? 'Mark as ' + steps[nextIndex()].label : ''"></span>
+          </button>
+          <button x-show="lastDoneIndex() > 0" type="button" @click="step(steps[lastDoneIndex()].key, true)" :disabled="busy"
+                  class="rounded-full px-lg py-sm min-h-12 inline-flex items-center justify-center font-label text-label-md text-on-surface-variant hover:text-on-surface"
+                  x-text="lastDoneIndex() > 0 ? 'Undo ' + steps[lastDoneIndex()].label : ''"></button>
+        </div>
+      </section>
+
+      <div class="grid lg:grid-cols-2 gap-xl items-start">
+        <!-- Items and totals -->
+        <section class="bg-pink-container/65 border border-pink/25 rounded-xl p-xl flex flex-col gap-md">
+          <h2 class="font-headline text-headline-md">What she ordered</h2>
+          <div class="flex flex-col divide-y divide-outline-variant border-t border-outline-variant">
+            <template x-for="it in items" :key="it.id">
+              <div class="py-md flex items-start justify-between gap-md">
+                <span class="flex flex-col gap-xs min-w-0">
+                  <span class="font-title text-title-md" x-text="it.name + (it.quantity > 1 ? ' x' + it.quantity : '')"></span>
+                  <span class="font-label text-label-md rounded-full px-sm py-xs w-fit"
+                        :class="it.club_qualifying ? 'bg-teal-container text-on-teal-container' : 'bg-surface-container text-on-surface-variant'"
+                        x-text="it.club_qualifying ? 'Counts toward 30%' : 'Doesn\'t count toward 30%'"></span>
+                </span>
+                <span class="font-title text-title-md tabular-nums shrink-0" x-text="money(it.unit_price_cents * it.quantity)"></span>
+              </div>
+            </template>
+          </div>
+          <dl class="flex flex-col gap-sm border-t border-outline-variant pt-md text-body-md">
+            <div class="flex justify-between"><dt>Subtotal</dt><dd class="tabular-nums" x-text="money(o.subtotal_cents)"></dd></div>
+            <div x-show="o.discount_cents" class="flex justify-between text-on-pink-container"><dt x-text="usedReward ? clubPct + '% Club reward' : 'Discount'"></dt><dd class="tabular-nums" x-text="'-' + money(o.discount_cents)"></dd></div>
+            <div class="flex justify-between"><dt x-text="deliveryLabel()"></dt><dd class="tabular-nums" x-text="o.delivery === 'shipped' ? money(o.shipping_cents) : '-'"></dd></div>
+            <div class="flex justify-between font-title text-title-lg pt-sm border-t border-outline-variant"><dt>Total</dt><dd class="tabular-nums" x-text="money(o.total_cents)"></dd></div>
+          </dl>
+        </section>
+
+        <div class="flex flex-col gap-xl">
+          <section class="bg-amber-container/65 border border-amber/25 rounded-xl p-xl flex flex-col gap-md">
+            <h2 class="font-headline text-headline-md">Little extras</h2>
+            <dl class="flex flex-col gap-md border-t border-outline-variant pt-md">
+              <div class="flex flex-col gap-xs"><dt class="font-label text-label-md text-on-surface-variant">Gift with purchase</dt>
+                <dd class="text-body-md" x-text="gift ? money(gift.tier_cents) + ' tier: ' + gift.gift : 'No gift on this order'"></dd></div>
+              <div class="flex flex-col gap-xs"><dt class="font-label text-label-md text-on-surface-variant">Promo or event</dt>
+                <dd class="text-body-md" x-text="o.promo || 'None'"></dd></div>
+              <div class="flex flex-col gap-xs"><dt class="font-label text-label-md text-on-surface-variant">Payment</dt>
+                <dd class="text-body-md" x-text="o.payment === 'already_paid' ? 'Already paid (cash, Venmo or Square POS)' : 'Square invoice'"></dd></div>
+              <div x-show="o.delivery === 'shipped' && customer && customer.shipping_address" class="flex flex-col gap-xs"><dt class="font-label text-label-md text-on-surface-variant">Ship to</dt>
+                <dd class="text-body-md whitespace-pre-line" x-text="customer ? customer.shipping_address : ''"></dd></div>
+            </dl>
+          </section>
+
+          <section class="bg-sky-container/65 border border-sky/25 rounded-xl p-xl flex flex-col gap-md">
+            <label for="order-notes" class="font-headline text-headline-md">Notes</label>
+            <textarea id="order-notes" x-model="notes" rows="3" placeholder="Anything to remember about this order" class="field"></textarea>
+            <button type="button" x-show="notes !== (o.notes || '')" @click="saveNotes()" :disabled="busy" class="self-end bg-primary text-on-primary rounded-full px-lg py-sm font-label text-label-md">Save notes</button>
+          </section>
+
+          <section class="flex flex-col gap-sm items-start">
+            <button x-show="!confirmDelete" type="button" @click="confirmDelete = true" class="font-label text-label-md text-on-surface-variant hover:text-error underline underline-offset-4">Delete this order</button>
+            <div x-show="confirmDelete" x-cloak class="bg-surface-container-low border border-outline-variant rounded-xl p-lg flex flex-col gap-sm w-full">
+              <p class="text-body-md">Delete order #<span x-text="o.number"></span>? Its follow-ups go too, and a 30% reward it used goes back to her.</p>
+              <div class="flex gap-sm justify-end">
+                <button type="button" @click="confirmDelete = false" class="rounded-full px-lg py-sm font-label text-label-md">Keep it</button>
+                <button type="button" @click="remove()" :disabled="busy" class="bg-error text-on-error rounded-full px-lg py-sm font-label text-label-md">Delete</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </template>
+</div>
+<script>
+  function orderPage() {
+    return {
+      id: query("id"), o: null, customer: null, items: [], gift: null, usedReward: null, earnedReward: null,
+      steps: [], squareConnected: false, clubPct: 30, notes: "", error: "", busy: false, confirmDelete: false,
+      async load() {
+        if (!this.id) { this.error = "We couldn't find that order."; return; }
+        try {
+          const d = await api(`/orders/${encodeURIComponent(this.id)}`);
+          Object.assign(this, { o: d.order, customer: d.customer, items: d.items, gift: d.gift, usedReward: d.usedReward,
+                                earnedReward: d.earnedReward, steps: d.steps, squareConnected: d.squareConnected,
+                                clubPct: d.clubPct, notes: d.order.notes || "" });
+          document.title = `Order #${d.order.number} · SeneServe`;
+        } catch (e) { this.error = e.message; }
+      },
+      nextIndex() { return this.steps.findIndex((s) => !this.o[s.column]); },
+      lastDoneIndex() {
+        for (let i = this.steps.length - 1; i >= 0; i--) if (this.o[this.steps[i].column]) return i;
+        return -1;
+      },
+      deliveryLabel() {
+        return ({ shipped: "Postage", local: "Local delivery", pickup: "Pickup" })[this.o.delivery] || "Postage";
+      },
+      async act(path, body, method = "POST") {
+        this.busy = true;
+        try { await api(path, { method, body }); await this.load(); return true; }
+        catch (e) { toast(e.message); return false; }
+        finally { this.busy = false; }
+      },
+      async step(key, undo = false) {
+        const label = this.steps.find((s) => s.key === key).label;
+        if (await this.act(`/orders/${this.id}/step`, { step: key, undo })) toast(undo ? `${label} undone.` : `Marked ${label}.`);
+      },
+      async setPaid(paid) { if (await this.act(`/orders/${this.id}/paid`, { paid })) toast(paid ? "Marked paid." : "Paid undone."); },
+      async saveNotes() { if (await this.act(`/orders/${this.id}/notes`, { notes: this.notes }, "PUT")) toast("Notes saved."); },
+      async remove() {
+        this.busy = true;
+        try { await api(`/orders/${this.id}`, { method: "DELETE" }); location.href = "/orders"; }
+        catch (e) { toast(e.message); this.busy = false; }
+      },
+    };
+  }
+</script>
