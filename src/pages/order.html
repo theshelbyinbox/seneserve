@@ -32,6 +32,35 @@
         </div>
       </section>
 
+      <!-- Square invoice -->
+      <template x-if="squareConnected && !o.paid_at">
+        <section class="bg-sky-container/65 border border-sky/25 rounded-xl p-xl flex flex-col gap-md">
+          <div class="flex items-start gap-md">
+            <span class="w-11 h-11 rounded-full bg-sky-container text-on-sky-container flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">request_quote</span>
+            </span>
+            <div class="flex flex-col gap-xs min-w-0">
+              <h2 class="font-title text-title-lg" x-text="o.square_invoice_url ? 'Square invoice ready' : 'Send a Square invoice'"></h2>
+              <p class="text-body-sm text-on-surface-variant text-pretty" x-show="!o.square_invoice_url">SeneServe makes the invoice in Square and gives you the link to send her. Paid fills in on its own when she pays.</p>
+              <a x-show="o.square_invoice_url" :href="o.square_invoice_url" target="_blank" rel="noopener" class="text-body-sm text-primary underline underline-offset-4 break-all" x-text="o.square_invoice_url"></a>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-sm">
+            <button x-show="!o.square_invoice_url" type="button" @click="sendInvoice()" :disabled="busy"
+                    class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:opacity-90 disabled:opacity-60">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span><span x-text="busy ? 'Making it...' : 'Make invoice'"></span></button>
+            <template x-if="o.square_invoice_url">
+              <div class="flex flex-wrap gap-sm">
+                <button type="button" @click="copyText(invoiceMessage())" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:opacity-90">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">content_copy</span>Copy message</button>
+                <a x-show="customer && customer.phone" :href="smsLink(customer && customer.phone, invoiceMessage())" class="border border-outline-variant bg-surface-container-lowest rounded-full px-xl py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:border-primary">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">sms</span>Text her</a>
+              </div>
+            </template>
+          </div>
+        </section>
+      </template>
+
       <template x-if="earnedReward">
         <p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md flex items-start gap-sm">
           <span class="material-symbols-outlined text-[20px]" aria-hidden="true">favorite</span>
@@ -166,6 +195,18 @@
       async step(key, undo = false) {
         const label = this.steps.find((s) => s.key === key).label;
         if (await this.act(`/orders/${this.id}/step`, { step: key, undo })) toast(undo ? `${label} undone.` : `Marked ${label}.`);
+      },
+      invoiceMessage() {
+        return `Hi ${this.customer ? this.customer.first_name : ""}! Here's your invoice for order #${this.o.number}. Thank you so much! ${this.o.square_invoice_url}`;
+      },
+      async sendInvoice() {
+        this.busy = true;
+        try {
+          await api(`/orders/${this.id}/invoice`, { method: "POST", body: {} });
+          await this.load();
+          toast("Your invoice is ready. Send her the link whenever you like.");
+        } catch (e) { toast(e.message); }
+        this.busy = false;
       },
       async setPaid(paid) { if (await this.act(`/orders/${this.id}/paid`, { paid })) toast(paid ? "Marked paid." : "Paid undone."); },
       async saveNotes() { if (await this.act(`/orders/${this.id}/notes`, { notes: this.notes }, "PUT")) toast("Notes saved."); },
