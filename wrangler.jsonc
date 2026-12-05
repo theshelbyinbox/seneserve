@@ -29,5 +29,7 @@
     "ACCESS_TEAM_DOMAIN": "",
     "ACCESS_AUD": ""
   },
+  // Nightly Square catch-up: every 15 minutes from 1 to 5 AM UTC, one small page each time.
+  "triggers": { "crons": ["*/15 1-5 * * *"] },
   "observability": { "enabled": true }
 }

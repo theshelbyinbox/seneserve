@@ -7,6 +7,7 @@ How to use it (on your own computer, with `npm run dev` running):
      Do the same for the +Customers tab.
   2. Put both files in the imports/ folder of the seneserve project.
   3. Run:  python3 tools/import_sheet.py --orders "imports/<orders file>.csv" --customers "imports/<customers file>.csv"
+     Either file can be left out, for example to bring in only the customer list.
 
 Add --dry-run to see the counts without saving anything.
 Running it twice is safe: orders it already brought in are skipped.
@@ -40,6 +41,8 @@ COL = {
 CUSTOMER_NAME_COL = 2  # +Customers column C
 ORDER_BATCH = 6        # matches IMPORT_BATCH on the server
 CUSTOMER_BATCH = 40
+# Rows on the customer list that are Square items, not people.
+NOT_PEOPLE = {"custom amount", "walk in", "walk-in", "guest", "unknown"}
 
 DATE_FORMATS = ("%b %d, %Y", "%B %d, %Y", "%m/%d/%Y", "%m/%d/%y", "%Y-%m-%d", "%d-%b-%Y")
 
@@ -138,7 +141,8 @@ def read_customers(path):
             if i < 5:  # names start on row 6
                 continue
             name = clean_name(cell(row, CUSTOMER_NAME_COL))
-            if not name or len(name) > 120 or name.lower() in seen or any(ch.isdigit() for ch in name):
+            if (not name or len(name) > 120 or name.lower() in seen or name.lower() in NOT_PEOPLE
+                    or any(ch.isdigit() for ch in name)):
                 continue
             seen.add(name.lower())
             names.append(name)
@@ -164,21 +168,24 @@ def post(base, path, body):
 
 def main():
     ap = argparse.ArgumentParser(description="Import Mandy's spreadsheet into SeneServe.")
-    ap.add_argument("--orders", required=True, help="CSV download of the +Orders tab")
+    ap.add_argument("--orders", help="CSV download of the +Orders tab (optional)")
     ap.add_argument("--customers", help="CSV download of the +Customers tab (optional)")
     ap.add_argument("--url", default="http://localhost:8787", help="Where SeneServe is running")
     ap.add_argument("--dry-run", action="store_true", help="Show counts only, save nothing")
     args = ap.parse_args()
 
-    orders, rows_used, rows_skipped = read_orders(args.orders)
+    if not args.orders and not args.customers:
+        sys.exit("Please give --orders, --customers, or both.")
+    orders, rows_used, rows_skipped = read_orders(args.orders) if args.orders else ([], 0, 0)
     names = read_customers(args.customers) if args.customers else []
     people = {o["customer_name"].lower() for o in orders}
     items = sum(len(o["items"]) for o in orders)
     first = orders[0]["sold_on"] if orders else "-"
     last = orders[-1]["sold_on"] if orders else "-"
 
-    print(f"Read {rows_used} sale rows ({rows_skipped} title, header or total rows left out).")
-    print(f"That makes {len(orders)} orders with {items} items, from {first} to {last}, for {len(people)} people.")
+    if args.orders:
+        print(f"Read {rows_used} sale rows ({rows_skipped} title, header or total rows left out).")
+        print(f"That makes {len(orders)} orders with {items} items, from {first} to {last}, for {len(people)} people.")
     if args.customers:
         print(f"The customer list has {len(names)} names.")
     if args.dry_run:
@@ -202,16 +209,22 @@ def main():
         if done % 120 < ORDER_BATCH or done == len(orders):
             print(f"  {done} of {len(orders)} orders checked")
 
-    post(args.url, "/api/import/finish", {
-        "kind": "sheet", "filename": Path(args.orders).name,
-        "added": totals["added"], "skipped": totals["skipped"],
-    })
-
-    print(f"Done. {totals['added']} orders added, {totals['skipped']} skipped (already there or incomplete).")
+    if args.orders:
+        post(args.url, "/api/import/finish", {
+            "kind": "sheet", "filename": Path(args.orders).name,
+            "added": totals["added"], "skipped": totals["skipped"],
+        })
+        print(f"Done. {totals['added']} orders added, {totals['skipped']} skipped (already there or incomplete).")
+    else:
+        post(args.url, "/api/import/finish", {
+            "kind": "sheet", "filename": Path(args.customers).name,
+            "added": totals["customersAdded"], "skipped": len(names) - totals["customersAdded"],
+        })
+        print(f"Done. {totals['customersAdded']} customers added, {len(names) - totals['customersAdded']} were already there.")
     print(f"New customers: {totals['customersAdded']}. New products: {totals['productsAdded']}. "
           f"30% Club rewards earned along the way: {totals['rewardsEarned']}.")
     if problems:
-        out = Path(args.orders).resolve().parent / "import-problems.txt"
+        out = Path(args.orders or args.customers).resolve().parent / "import-problems.txt"
         out.write_text("\n".join(problems) + "\n", encoding="utf-8")
         print(f"{len(problems)} orders couldn't be saved. They're listed in {out}")
 

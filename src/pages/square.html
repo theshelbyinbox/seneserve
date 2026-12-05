@@ -6,20 +6,71 @@
     <p class="text-body-md text-on-surface-variant text-pretty">Bring past sales in so loyalty counts and follow-up dates start out right.</p>
   </header>
 
-  <!-- Live sync arrives with the Square piece -->
-  <section class="bg-teal-container/60 border border-teal/25 rounded-xl p-xl flex flex-col lg:flex-row lg:items-center justify-between gap-lg">
-    <div class="flex items-start gap-md">
-      <span class="w-11 h-11 rounded-full bg-teal-container text-on-teal-container flex items-center justify-center shrink-0">
-        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">sync</span>
-      </span>
-      <div class="flex flex-col gap-xs">
-        <h2 class="font-title text-title-lg">Live Square Sync</h2>
-        <p class="text-body-sm text-on-surface-variant text-pretty" x-show="!squareConnected">Not connected yet. Once it is, new sales and paid invoices come in on their own.</p>
-        <p class="text-body-sm text-on-surface-variant text-pretty" x-show="squareConnected" x-cloak>Connected. New sales come in on their own.</p>
+  <!-- Live Square connection -->
+  <section class="bg-teal-container/60 border border-teal/25 rounded-xl p-xl flex flex-col gap-lg">
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-lg">
+      <div class="flex items-start gap-md">
+        <span class="w-11 h-11 rounded-full bg-teal-container text-on-teal-container flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">sync</span>
+        </span>
+        <div class="flex flex-col gap-xs">
+          <h2 class="font-title text-title-lg flex flex-wrap items-center gap-sm">Live Square Sync
+            <span x-show="sq.environment === 'sandbox'" class="font-label text-label-md bg-amber-container text-on-amber-container rounded-full px-md py-xs">Sandbox</span>
+          </h2>
+          <p class="text-body-sm text-on-surface-variant text-pretty" x-text="sqLine"></p>
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-sm shrink-0" x-show="sqLoaded">
+        <button x-show="!sq.ready" type="button" @click="showSetup = !showSetup"
+                class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:opacity-90">Connect Square</button>
+        <a x-show="sq.ready && (!sq.connection || sq.connection.status !== 'connected')" href="/api/square/connect"
+           class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:opacity-90"
+           x-text="sq.connection ? 'Connect again' : 'Connect Square'"></a>
+        <button x-show="sq.connection && sq.connection.status === 'connected'" type="button" @click="syncAll()" :disabled="syncing"
+                class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:opacity-90 disabled:opacity-60">
+          <span class="material-symbols-outlined text-[18px]" :class="syncing && 'animate-spin'" aria-hidden="true">sync</span>
+          <span x-text="syncing ? 'Syncing...' : 'Sync now'"></span>
+        </button>
       </div>
     </div>
-    <span class="font-label text-label-md bg-surface-container-lowest border border-outline-variant rounded-full px-lg py-sm self-start lg:self-auto"
-          x-text="squareConnected ? 'Connected' : 'Coming soon'"></span>
+
+    <p x-show="sqNotice" x-text="sqNotice" class="bg-surface-container-lowest rounded-xl p-lg text-body-md" role="status"></p>
+
+    <!-- Shown until the Square app keys are in place -->
+    <div x-show="!sq.ready && sqLoaded && showSetup" x-cloak class="bg-surface-container-lowest rounded-xl p-lg flex flex-col gap-md">
+      <h3 class="font-title text-title-md">One step before you can connect</h3>
+      <ol class="list-decimal pl-lg text-body-md flex flex-col gap-xs text-pretty">
+        <li>In the Square Developer Console, open your SeneServe app, switch to Sandbox and open OAuth.</li>
+        <li>Copy the Sandbox Application ID and Sandbox Application Secret.</li>
+        <li>Add them to the .dev.vars file in the seneserve folder as SQUARE_APP_ID and SQUARE_APP_SECRET, then save.</li>
+        <li>Restart the app, so it reads the new keys, then tap Check again.</li>
+      </ol>
+      <button type="button" @click="loadSquare()" class="self-start border border-outline-variant rounded-full px-xl py-sm min-h-11 font-label text-label-md hover:border-primary">Check again</button>
+    </div>
+
+    <template x-if="sq.connection && sq.connection.status === 'connected'">
+      <div class="flex flex-col gap-md">
+        <dl class="grid grid-cols-2 lg:grid-cols-4 gap-md">
+          <template x-for="r in sq.resources" :key="r.resource">
+            <div class="flex flex-col bg-surface-container-lowest/70 rounded-lg p-md">
+              <dt class="font-label text-label-md text-on-surface-variant" x-text="LABELS[r.resource]"></dt>
+              <dd class="text-body-sm" x-text="syncText(r)"></dd>
+            </div>
+          </template>
+        </dl>
+        <p class="text-body-sm text-on-surface-variant text-pretty">The first sync brings in the past year of sales. After that, new sales and paid invoices come in on their own once SeneServe is online. Nothing is brought in twice.</p>
+        <div class="flex flex-wrap items-center gap-sm">
+          <button x-show="!confirmOff" type="button" @click="confirmOff = true" class="font-label text-label-md text-primary underline underline-offset-4 min-h-11">Disconnect Square</button>
+          <template x-if="confirmOff">
+            <div class="flex flex-wrap items-center gap-sm">
+              <span class="text-body-sm">Disconnect? Your customers and orders stay in SeneServe.</span>
+              <button type="button" @click="disconnect()" class="bg-pink-container text-on-pink-container rounded-full px-lg py-sm min-h-11 font-label text-label-md">Yes, disconnect</button>
+              <button type="button" @click="confirmOff = false" class="font-label text-label-md underline underline-offset-4 min-h-11 px-sm">Keep it</button>
+            </div>
+          </template>
+        </div>
+      </div>
+    </template>
   </section>
 
   <!-- Step 1: choose the file -->
@@ -167,6 +218,22 @@
       squareConnected: false, batch: 6, products: [], history: [],
       filename: "", orders: [], unmatched: [], skippedRows: { refund: 0, noCustomer: 0, other: 0 },
       done: 0, totals: {}, problems: [],
+      sq: { ready: false, environment: "sandbox", connection: null, resources: [] }, sqLoaded: false, sqNotice: "", syncing: false, confirmOff: false, showSetup: false,
+      LABELS: { customers: "Customers", catalog: "Products", orders: "Sales", invoices: "Invoice payments" },
+      get sqLine() {
+        if (!this.sqLoaded) return "Checking...";
+        const c = this.sq.connection;
+        if (!this.sq.ready) return "Not connected yet. Tap Connect Square to see the one step that's left.";
+        if (!c) return "Not connected yet. Connect once, and new sales and paid invoices come in on their own.";
+        if (c.status === "needs_reconnect") return "Square asked to be connected again. It only takes a moment.";
+        if (c.status === "revoked") return "Square access was turned off from Square's side. Connect again to pick back up.";
+        return `Connected since ${fmtDate(c.connected_at.slice(0, 10), true)}.`;
+      },
+      syncText(r) {
+        if (r.last_error) return "Hit a snag: " + r.last_error;
+        if (r.in_progress) return "Partway through";
+        return r.synced_through ? "Up to date " + fmtDate(r.synced_through.slice(0, 10)) : "Not synced yet";
+      },
 
       plural: (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`,
       get people() { return new Set(this.orders.map((o) => key(o.square_customer_id || o.customer_name))).size; },
@@ -185,7 +252,50 @@
         return bits.length ? `Left out: ${bits.join(", ")}.` : "";
       },
 
+      async loadSquare() {
+        try { this.sq = await api("/square/status"); } catch (e) { this.sqNotice = e.message; }
+        this.sqLoaded = true;
+      },
+      async syncAll() {
+        this.syncing = true; this.sqNotice = "";
+        const got = {};
+        try {
+          for (const resource of ["customers", "catalog", "orders", "invoices"]) {
+            got[resource] = 0;
+            for (let i = 0; i < 400; i++) {
+              const r = await api("/square/sync", { method: "POST", body: { resource } });
+              got[resource] += r.count;
+              this.sqNotice = `${this.LABELS[resource]}: ${got[resource]} brought in so far...`;
+              if (r.done) break;
+            }
+          }
+          const bits = [];
+          if (got.customers) bits.push(this.plural(got.customers, "customer"));
+          if (got.catalog) bits.push(this.plural(got.catalog, "product"));
+          if (got.orders) bits.push(this.plural(got.orders, "sale"));
+          if (got.invoices) bits.push(this.plural(got.invoices, "invoice") + " marked paid");
+          this.sqNotice = bits.length ? `All caught up: ${bits.join(", ")} updated.` : "All caught up. Nothing new from Square.";
+        } catch (e) { this.sqNotice = e.message; }
+        this.syncing = false;
+        await this.loadSquare();
+      },
+      async disconnect() {
+        try { await api("/square/disconnect", { method: "POST" }); this.sqNotice = "Square is disconnected."; }
+        catch (e) { this.sqNotice = e.message; }
+        this.confirmOff = false;
+        await this.loadSquare();
+      },
       async load() {
+        if (!this.sqLoaded) {
+          const p = new URLSearchParams(location.search);
+          const err = { setup: "Square needs its app keys first. Tap Connect Square to see how.",
+                        declined: "No problem. Square wasn't connected.", expired: "That took a little too long. Please try Connect Square again.",
+                        token: "Square didn't finish connecting. Please try again.", taken: "That Square account is already linked to another SeneServe." };
+          if (p.get("connected")) this.sqNotice = "Square is connected. Tap Sync now to bring your customers, products and sales in.";
+          else if (err[p.get("error")]) this.sqNotice = err[p.get("error")];
+          if (p.toString()) history.replaceState(null, "", "/square");
+          this.loadSquare();
+        }
         try {
           const r = await api("/import/history");
           Object.assign(this, { history: r.history, products: r.products, squareConnected: r.squareConnected, batch: r.batch });

@@ -9,6 +9,10 @@ import "./orders";
 import "./care";
 import "./rewards";
 import "./imports";
+import "./square/connect";
+import "./square/sync";
+import "./square/invoice";
+import { handleWebhook, runCatchUp } from "./square/background";
 
 route("GET", "/api/me", async ({ db, member }) => {
   const d = await db.first<{ display_name: string; business_name: string | null; photo_url: string | null; timezone: string }>(
@@ -24,6 +28,8 @@ export default {
 
     try {
       if (url.pathname === "/api/health") return json({ ok: true });
+      // Square signs its webhooks itself; there's no signed-in person here.
+      if (url.pathname === "/api/square/webhook" && request.method === "POST") return await handleWebhook(request, env);
 
       const found = match(request.method, url.pathname);
       if (!found) return json({ error: "Not found" }, 404);
@@ -42,5 +48,9 @@ export default {
       console.error(err);
       return json({ error: "Something went wrong on our side. Please try again." }, 500);
     }
+  },
+
+  async scheduled(_event, env, ctx) {
+    ctx.waitUntil(runCatchUp(env));
   },
 } satisfies ExportedHandler<Env>;

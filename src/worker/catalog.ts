@@ -33,7 +33,7 @@ function category(v: unknown): string | null {
 }
 
 /** Turns a CSV category like "Lip Color" or "Skin Care" into one of our pills. */
-function guessCategory(raw: string): string {
+export function guessCategory(raw: string): string {
   const t = raw.toLowerCase();
   if (/lip|gloss/.test(t)) return "Lips";
   if (/eye|lash|brow|shadow|liner/.test(t)) return "Eyes";

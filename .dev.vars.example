@@ -1,3 +1,13 @@
 # Copy to .dev.vars for local testing. Never commit .dev.vars.
 # Local dev signs you in as this email instead of going through Cloudflare Access.
 DEV_AUTH_EMAIL=mandy@example.com
+
+# Square Sandbox app (developer.squareup.com > your app > Sandbox > OAuth)
+SQUARE_ENV=sandbox
+SQUARE_APP_ID=
+SQUARE_APP_SECRET=
+# 32 random bytes, base64. Make one with: openssl rand -base64 32
+TOKEN_KEY=
+# Only needed once Square can reach the app (after deploy): the webhook's signature key and exact URL
+SQUARE_WEBHOOK_KEY=
+SQUARE_WEBHOOK_URL=
