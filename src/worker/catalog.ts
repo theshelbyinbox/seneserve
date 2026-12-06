@@ -45,6 +45,8 @@ export function guessCategory(raw: string): string {
   const t = plain(raw);
   if (/gift\s*card|advent|\bfees?\b|shipping|handling|donation/.test(t)) return "Other";
   if (/remover|brush|sponge|applicator|sharpener|mirror|\bbag\b|pouch|case|wipes|tool|accessor/.test(t)) return "Tools";
+  // Eye makeup first: "Moca Java Shimmer Crème ShadowSense" is an eyeshadow, not a skin cream.
+  if (/shadowsense|eyesense|shadow|lash|brow|liner|mascara|kohl/.test(t) && !/eye\s*cre(me|am)|eyecre(me|am)/.test(t)) return "Eyes";
   if (/eye\s*creme|eye\s*cream|eyecreme|eyecream|cleans|moistur|serum|creme|cream|derm|skin|mask|toner|peel|scrub|exfol|lotion|climate control|sunscreen|spf|hand\b|body|facial|anti-?aging|collagen|night|day\s*time/.test(t)) return "Skincare";
   if (/lip|gloss|hydramatte|glowify|plump/.test(t)) return "Lips";
   if (/eye|lash|brow|shadow|liner|mascara|kohl/.test(t)) return "Eyes";
