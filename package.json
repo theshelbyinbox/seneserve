@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "db:migrate:live": "wrangler d1 migrations apply seneserve --remote",
     "deploy": "wrangler deploy",
-    "test": "node --experimental-strip-types --test test/invoice-parse.test.ts"
+    "test": "node --experimental-strip-types --test test/*.test.ts"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261203.1",

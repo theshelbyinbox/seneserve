@@ -48,6 +48,25 @@ window.money = (cents) =>
 /** PV kept in hundredths: 2750 -> "27.5", 300000 -> "3,000". */
 window.fmtPv = (x100) => ((x100 || 0) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
 
+/** Warm one-liners for the PV Pulse card (shared by Today and Goals). */
+window.pvWords = (c) => {
+  if (!c) return {};
+  const n = (x) => Math.round(x).toLocaleString("en-US");
+  const q = c.quarter;
+  const days = q.days_left === 1 ? "1 day left" : `${q.days_left} days left`;
+  const quarter = q.next
+    ? `${q.label} SeneSales: ${fmtPv(q.pv_x100)} PV. ${n(q.toNext)} to ${q.next.name}, ${days}.`
+    : `${q.label} SeneSales: ${fmtPv(q.pv_x100)} PV. ${q.current ? q.current.name + " reached!" : ""}`;
+  const tier = c.tier.to_go === 0
+    ? `${c.tier.pct}% tier unlocked this month.`
+    : c.tier.biggest_x100
+      ? `Biggest order ${fmtPv(c.tier.biggest_x100)} PV. ${n(c.tier.to_go)} more on one order for ${c.tier.pct}% off.`
+      : `${n(c.tier.min_pv)} PV on one order unlocks ${c.tier.pct}% off.`;
+  const lastYear = c.last_year ? `${fmtMonthYear(c.last_year.month + "-01")}: ${fmtPv(c.last_year.pv_x100)} PV` : "";
+  const stock = c.stock_sold_x100 ? `Stock sold this month: worth ${fmtPv(c.stock_sold_x100)} PV` : "";
+  return { quarter, tier, lastYear, stock };
+};
+
 document.addEventListener("alpine:init", () => {
   Alpine.store("toast", { text: "", timer: null });
   Alpine.store("me", {

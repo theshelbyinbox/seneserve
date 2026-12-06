@@ -24,6 +24,11 @@ const TABLES: [name: string, sql: string][] = [
   ["box_ideas", "SELECT * FROM box_ideas WHERE distributor_id = ?1"],
   ["senegence_orders", "SELECT id, kind, status, ordered_on, senegence_no, customer_id, order_id, total_pv_x100, retail_cents, discount_pct, total_cost_cents, shipping_cents, tax_cents, note, created_at FROM senegence_orders WHERE distributor_id = ?1 ORDER BY ordered_on"],
   ["senegence_order_lines", "SELECT * FROM senegence_order_lines WHERE distributor_id = ?1 ORDER BY senegence_order_id"],
+  ["pv_weeks", "SELECT * FROM pv_weeks WHERE distributor_id = ?1 ORDER BY week_start"],
+  ["months", "SELECT * FROM months WHERE distributor_id = ?1 ORDER BY month"],
+  ["first_line_pv", "SELECT * FROM first_line_pv WHERE distributor_id = ?1 ORDER BY month"],
+  ["trips", "SELECT * FROM trips WHERE distributor_id = ?1"],
+  ["trip_options", "SELECT * FROM trip_options WHERE distributor_id = ?1"],
   ["imports", "SELECT * FROM imports WHERE distributor_id = ?1 ORDER BY created_at"],
 ];
 
