@@ -1,6 +1,7 @@
 import { route, readJson, type Ctx } from "./router";
 import { json, HttpError } from "./http";
 import { newId } from "./db";
+import { isConsumable } from "./consumable";
 import { addDays, addMonths, isDate } from "./dates";
 import { loadSettings, qualifies, type Settings } from "./settings";
 import { productsById, CATEGORIES, type Product } from "./catalog";
@@ -267,14 +268,15 @@ export async function saveOrder(ctx: Ctx, s: Settings, body: OrderIn, opts: Save
   // Follow-ups: the three check-ins, plus a run-out reminder for each product that has days to reorder.
   // Old orders entered late skip reminders that would already be more than two weeks past.
   const oldest = addDays(s.today, -14);
-  const due: { kind: string; on: string; product: string | null }[] = [
+  // Gift cards, Advent boxes and fees never run out, so an order of only those gets no check-ins.
+  const due: { kind: string; on: string; product: string | null }[] = lines.some((l) => isConsumable(l.name)) ? [
     { kind: "follow_up_1", on: addDays(soldOn, s.follow_up_1_days), product: null },
     { kind: "follow_up_2", on: addDays(soldOn, s.follow_up_2_days), product: null },
     { kind: "follow_up_3", on: addDays(soldOn, s.follow_up_3_days), product: null },
-  ];
+  ] : [];
   const seen = new Set<string>();
   for (const l of lines) {
-    if (!l.product?.days_to_reorder || seen.has(l.product.id)) continue;
+    if (!l.product?.days_to_reorder || seen.has(l.product.id) || !isConsumable(l.name) || !isConsumable(l.product.master_name)) continue;
     seen.add(l.product.id);
     due.push({ kind: "run_out", on: addDays(soldOn, l.product.days_to_reorder), product: l.product.id });
   }
@@ -300,12 +302,18 @@ export async function saveOrder(ctx: Ctx, s: Settings, body: OrderIn, opts: Save
   }
 
   const tierCents = Number(body.gift_tier_cents);
-  if (body.gift_tier_cents !== null && body.gift_tier_cents !== undefined && Number.isFinite(tierCents)) {
+  // New Order sends her choice (a tier, or null for "No gift this time"). Orders that arrive another way,
+  // like a Square sale, get the gift their total qualifies for, so the Gifts page can track it.
+  const autoGift = body.gift_tier_cents === undefined && !opts.historical && opts.source !== "senegence_web";
+  if (autoGift || (body.gift_tier_cents !== null && body.gift_tier_cents !== undefined && Number.isFinite(tierCents))) {
     const tier = await ctx.db.first<{ min_cents: number; gift: string; cost_cents: number | null }>(
-      "SELECT min_cents, gift, cost_cents FROM gift_tiers WHERE distributor_id = ?1 AND min_cents = ?2", tierCents,
+      autoGift
+        ? "SELECT min_cents, gift, cost_cents FROM gift_tiers WHERE distributor_id = ?1 AND min_cents <= ?2 ORDER BY min_cents DESC LIMIT 1"
+        : "SELECT min_cents, gift, cost_cents FROM gift_tiers WHERE distributor_id = ?1 AND min_cents = ?2",
+      autoGift ? subtotal - discount : tierCents,
     );
-    if (!tier) throw new HttpError(400, "That gift tier isn't set up.");
-    st.push(ctx.db.prepare(
+    if (!tier && !autoGift) throw new HttpError(400, "That gift tier isn't set up.");
+    if (tier) st.push(ctx.db.prepare(
       "INSERT INTO gift_awards (distributor_id, id, order_id, customer_id, tier_cents, gift, cost_cents) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
       newId(), orderId, customer.id, tier.min_cents, tier.gift, tier.cost_cents,
     ));

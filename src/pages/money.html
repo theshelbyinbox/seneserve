@@ -45,7 +45,7 @@
           </div>
         </div>
         <p x-show="m.source === 'closed'" class="text-body-sm text-on-surface-variant inline-flex items-center gap-xs">
-          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">lock</span><span x-text="'Closed on ' + fmtDate((m.closed_at || '').slice(0, 10), true) + '. These numbers are saved as they were.'"></span>
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">lock</span><span x-text="'Closed on ' + fmtDate(m.closed_at || '', true) + '. These numbers are saved as they were.'"></span>
         </p>
         <p x-show="m.changed_since_close" class="bg-amber-container text-on-amber-container rounded-xl p-md text-body-sm text-pretty"
            x-text="'Something dated in this month changed after you closed it. Right now it adds up to ' + money(m.live.net) + ' profit. Reopen and close again to keep the new numbers.'"></p>

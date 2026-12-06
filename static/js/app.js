@@ -112,9 +112,30 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 window.MONTHS = MONTHS;
 
 /** "2026-11-30" -> "Nov 30" (adds the year when it isn't this year). */
+/**
+ * Times saved by the server ("2026-12-06 01:03:00" or "...T01:03:00Z") are UTC. Turns one into her own
+ * local Date, or null for a plain date like "2026-12-05".
+ */
+window.utcStamp = (s) => {
+  if (!s || s.length <= 10) return null;
+  const d = new Date(s.replace(" ", "T") + (/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? "" : "Z"));
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+/** Her local calendar day for a date or a UTC time. */
+window.localDay = (s) => {
+  const d = utcStamp(s);
+  if (!d) return s ? s.slice(0, 10) : "";
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+/** "Dec 5, 8:12 PM" in her time zone. */
+window.fmtStamp = (s, withYear) => {
+  const d = utcStamp(s);
+  if (!d) return fmtDate(s, withYear);
+  return `${fmtDate(localDay(s), withYear)}, ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
+};
 window.fmtDate = (iso, withYear) => {
   if (!iso) return "";
-  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  const [y, m, d] = localDay(iso).split("-").map(Number);
   const showYear = withYear || y !== new Date().getFullYear();
   return `${MONTHS[m - 1]} ${d}${showYear ? `, ${y}` : ""}`;
 };

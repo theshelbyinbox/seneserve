@@ -4,6 +4,7 @@
 import { route, readJson, type Ctx } from "./router";
 import { json, HttpError } from "./http";
 import { newId } from "./db";
+import { notConsumableSql } from "./consumable";
 import { addDays } from "./dates";
 import { loadSettings } from "./settings";
 import { loadTemplates, fill } from "./messages";
@@ -39,7 +40,8 @@ route("GET", "/api/power-hour", async (ctx) => {
   const due = await ctx.db.all<Record<string, string | null>>(
     `SELECT f.id, f.kind, f.due_on, f.order_id, f.product_id,
             COALESCE((SELECT p.master_name FROM products p WHERE p.distributor_id = ?1 AND p.id = f.product_id),
-                     (SELECT oi.name FROM order_items oi WHERE oi.distributor_id = ?1 AND oi.order_id = f.order_id ORDER BY oi.rowid LIMIT 1)) AS product,
+                     (SELECT oi.name FROM order_items oi WHERE oi.distributor_id = ?1 AND oi.order_id = f.order_id
+                       AND NOT ${notConsumableSql("oi.name")} ORDER BY oi.rowid LIMIT 1)) AS product,
             c.id AS customer_id, c.first_name, c.last_name, c.phone, c.messenger_url, c.favorites, c.skin_type, c.notes
        FROM follow_ups f JOIN customers c ON c.id = f.customer_id AND c.distributor_id = ?1 AND c.archived_at IS NULL
       WHERE f.distributor_id = ?1 AND f.status = 'open' AND f.due_on <= ?2

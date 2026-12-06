@@ -123,7 +123,7 @@
           <h2 class="font-headline text-headline-md">Discounts ready to share</h2>
           <a href="/club" class="font-label text-label-md text-on-pink-container hover:underline">30% Club</a>
         </div>
-        <template x-for="(r, i) in d.rewards" :key="r.id">
+        <template x-for="(r, i) in d.rewards.slice(0, 5)" :key="r.id">
           <div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-md flex items-center justify-between gap-md">
             <span class="flex items-center gap-md min-w-0">
               <span :class="tint(i + 2).avatar" class="w-10 h-10 rounded-full border border-outline-variant flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(r))"></span>

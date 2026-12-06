@@ -47,7 +47,19 @@
               <input type="checkbox" :checked="!!g.sent_at" @change="sent(g, $event.target.checked)" :aria-label="'Gift sent to ' + g.first_name" class="w-5 h-5 rounded border-outline-variant text-teal focus:ring-teal shrink-0">
             </label>
           </template>
-          <p x-show="loaded && !awards.length" class="pt-md text-body-sm text-on-surface-variant">No gifts this month yet. Gifts you choose in New Order show up here so you can tick them off once sent.</p>
+          <p x-show="loaded && !awards.length && !qualifying.length" class="pt-md text-body-sm text-on-surface-variant">No gifts this month yet. Gifts you choose in New Order show up here so you can tick them off once sent.</p>
+        </div>
+        <div x-show="qualifying.length" class="flex flex-col gap-sm">
+          <h3 class="font-title text-title-md">Orders that qualify for a gift</h3>
+          <template x-for="q in qualifying" :key="q.order_id">
+            <div class="bg-surface-container-lowest/70 border border-outline-variant rounded-lg p-md flex items-center justify-between gap-md">
+              <a :href="'/order?id=' + q.order_id" class="min-w-0 hover:opacity-80">
+                <span class="block font-title text-title-md truncate" x-text="fullName(q) + ' · ' + money(q.merch_cents)"></span>
+                <span class="block text-body-sm text-on-surface-variant" x-text="fmtDate(q.sold_on) + ' · ' + money(q.tier_cents) + '+ gift: ' + tierGift(q.tier_cents)"></span>
+              </a>
+              <button type="button" @click="award(q)" class="bg-teal-container text-on-teal-container border border-teal/30 rounded-full px-md py-xs min-h-9 font-label text-label-md shrink-0">Add gift</button>
+            </div>
+          </template>
         </div>
       </section>
     </div>
@@ -89,7 +101,12 @@
 <script>
   function giftsPage() {
     return {
-      month: "", tiers: [], awards: [], ideas: [], customers: [], loaded: false, error: "",
+      month: "", tiers: [], awards: [], ideas: [], qualifying: [], customers: [], loaded: false, error: "",
+      tierGift(c) { const t = this.tiers.find((x) => x.min_cents === c); return t ? t.gift : ""; },
+      async award(q) {
+        try { await api("/gifts/award", { method: "POST", body: { order_id: q.order_id } }); toast(`Gift added for ${q.first_name}.`); await this.load(); }
+        catch (e) { toast(e.message); }
+      },
       adding: false, newIdea: { customer_id: "", idea: "" },
       STATUS: {
         planning: { label: "Planning", next: "ready", cls: "bg-amber-container text-on-amber-container" },
@@ -99,7 +116,7 @@
       async load() {
         try {
           const [d, c] = await Promise.all([api(`/gifts${this.month ? "?month=" + this.month : ""}`), this.customers.length ? null : api("/customers")]);
-          Object.assign(this, { month: d.month, tiers: d.tiers, awards: d.awards, ideas: d.ideas, error: "" });
+          Object.assign(this, { month: d.month, tiers: d.tiers, awards: d.awards, ideas: d.ideas, qualifying: d.qualifying || [], error: "" });
           if (c) this.customers = c.customers;
         } catch (e) { this.error = e.message; }
         this.loaded = true;

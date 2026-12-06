@@ -12,6 +12,17 @@ const text = (v: unknown, max = 500) => {
   return t === "" ? null : t;
 };
 
+/** One card per customer: her first row leads (soonest to expire, or latest past), and the rest are counted. */
+function byCustomer<T extends Record<string, unknown>>(rows: T[]) {
+  const m = new Map<string, T & { ids: string[]; count: number }>();
+  for (const r of rows) {
+    const g = m.get(String(r.customer_id));
+    if (g) { g.ids.push(String(r.id)); g.count++; }
+    else m.set(String(r.customer_id), { ...r, ids: [String(r.id)], count: 1 });
+  }
+  return [...m.values()];
+}
+
 // GET /api/club
 route("GET", "/api/club", async (ctx) => {
   const s = await loadSettings(ctx);
@@ -37,7 +48,7 @@ route("GET", "/api/club", async (ctx) => {
   }
   past.sort((a, b) => String(b.used_on ?? b.expires_on).localeCompare(String(a.used_on ?? a.expires_on)));
   return json({
-    ready, notified, expiring, past: past.slice(0, 40), today: s.today,
+    ready: byCustomer(ready), notified: byCustomer(notified), expiring: byCustomer(expiring), past: byCustomer(past).slice(0, 40), today: s.today,
     rule: { needed: s.club_items_needed, pct: s.club_discount_pct, months: s.club_months },
   });
 });
@@ -55,6 +66,19 @@ route("POST", "/api/club/:id/archive", (ctx) => setReward(ctx, "status = 'archiv
 // POST /api/club/:id/restore
 route("POST", "/api/club/:id/restore", (ctx) =>
   setReward(ctx, "status = CASE WHEN notified_at IS NULL THEN 'not_notified' ELSE 'notified' END"));
+
+// POST /api/club/bulk  { ids, action: notified|archive }  a card can hold more than one reward
+route("POST", "/api/club/bulk", async (ctx) => {
+  const b = await readJson<{ ids?: unknown[]; action?: string }>(ctx.request);
+  const ids = [...new Set((b.ids ?? []).filter((x): x is string => typeof x === "string"))].slice(0, 20);
+  if (!ids.length) throw new HttpError(400, "Which rewards?");
+  const set = b.action === "notified"
+    ? "status = CASE WHEN status = 'not_notified' THEN 'notified' ELSE status END, notified_at = COALESCE(notified_at, datetime('now'))"
+    : b.action === "archive" ? "status = 'archive'" : null;
+  if (!set) throw new HttpError(400, "Please choose notified or archive.");
+  await ctx.db.run(`UPDATE club_rewards SET ${set} WHERE distributor_id = ?1 AND id IN (${ids.map((_, i) => `?${i + 2}`).join(",")})`, ...ids);
+  return json({ ok: true });
+});
 
 // GET /api/gifts?month=YYYY-MM
 route("GET", "/api/gifts", async (ctx) => {
@@ -80,7 +104,39 @@ route("GET", "/api/gifts", async (ctx) => {
       addDays(s.today, -60),
     ),
   ]);
-  return json({ month, tiers, awards, ideas });
+  // Orders this month big enough for a gift that has no gift logged yet, so she can add it in one tap.
+  const qualifying = tiers.length ? await ctx.db.all(
+    `SELECT o.id AS order_id, o.number, o.sold_on, o.subtotal_cents - o.discount_cents AS merch_cents, o.total_cents,
+            c.id AS customer_id, c.first_name, c.last_name,
+            (SELECT MAX(t.min_cents) FROM gift_tiers t WHERE t.distributor_id = ?1 AND t.min_cents <= o.subtotal_cents - o.discount_cents) AS tier_cents
+       FROM orders o JOIN customers c ON c.id = o.customer_id AND c.distributor_id = ?1
+      WHERE o.distributor_id = ?1 AND substr(o.sold_on, 1, 7) = ?2 AND o.source != 'senegence_web'
+        AND NOT EXISTS (SELECT 1 FROM gift_awards g WHERE g.distributor_id = ?1 AND g.order_id = o.id)
+        AND o.subtotal_cents - o.discount_cents >= (SELECT MIN(min_cents) FROM gift_tiers WHERE distributor_id = ?1)
+      ORDER BY o.sold_on DESC LIMIT 50`,
+    month,
+  ) : [];
+  return json({ month, tiers, awards, ideas, qualifying });
+});
+
+// POST /api/gifts/award  { order_id }  logs the gift this order qualifies for
+route("POST", "/api/gifts/award", async (ctx) => {
+  const { order_id } = await readJson<{ order_id?: string }>(ctx.request);
+  const o = await ctx.db.first<{ id: string; customer_id: string; merch: number }>(
+    "SELECT id, customer_id, subtotal_cents - discount_cents AS merch FROM orders WHERE distributor_id = ?1 AND id = ?2", order_id ?? "",
+  );
+  if (!o) throw new HttpError(404, "We couldn't find that order.");
+  const tier = await ctx.db.first<{ min_cents: number; gift: string; cost_cents: number | null }>(
+    "SELECT min_cents, gift, cost_cents FROM gift_tiers WHERE distributor_id = ?1 AND min_cents <= ?2 ORDER BY min_cents DESC LIMIT 1", o.merch,
+  );
+  if (!tier) throw new HttpError(400, "This order is below your first gift tier.");
+  const id = newId();
+  await ctx.db.run(
+    `INSERT INTO gift_awards (distributor_id, id, order_id, customer_id, tier_cents, gift, cost_cents)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE NOT EXISTS (SELECT 1 FROM gift_awards WHERE distributor_id = ?1 AND order_id = ?3)`,
+    id, o.id, o.customer_id, tier.min_cents, tier.gift, tier.cost_cents,
+  );
+  return json({ id }, 201);
 });
 
 // POST /api/gifts/:id/sent  { sent }

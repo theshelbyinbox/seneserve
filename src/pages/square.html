@@ -14,8 +14,11 @@
           <span class="material-symbols-outlined text-[20px]" aria-hidden="true">sync</span>
         </span>
         <div class="flex flex-col gap-xs">
-          <h2 class="font-title text-title-lg flex flex-wrap items-center gap-sm">Live Square Sync
-            <span x-show="sq.environment === 'sandbox'" class="font-label text-label-md bg-amber-container text-on-amber-container rounded-full px-md py-xs">Sandbox</span>
+          <h2 class="font-title text-title-lg flex flex-wrap items-center gap-sm">Square connection
+            <span x-show="sqLoaded && sq.environment === 'sandbox'" class="font-label text-label-md bg-amber-container text-on-amber-container rounded-full px-md py-xs inline-flex items-center gap-xs">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">science</span>Test store (Sandbox)</span>
+            <span x-show="sqLoaded && sq.environment !== 'sandbox'" class="font-label text-label-md bg-secondary-container text-on-secondary-container rounded-full px-md py-xs inline-flex items-center gap-xs">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">verified</span>Live store</span>
           </h2>
           <p class="text-body-sm text-on-surface-variant text-pretty" x-text="sqLine"></p>
         </div>
@@ -33,6 +36,9 @@
         </button>
       </div>
     </div>
+
+    <p x-show="sqLoaded && sq.environment === 'sandbox' && sq.connection" class="bg-amber-container/70 text-on-amber-container rounded-xl p-lg text-body-md text-pretty">
+      This is Square's practice store. Sales and invoices here are test data, and no real money moves. Before real use, switch SeneServe to your live Square store.</p>
 
     <p x-show="sqNotice" x-text="sqNotice" class="bg-surface-container-lowest rounded-xl p-lg text-body-md" role="status"></p>
 
@@ -192,7 +198,7 @@
         <li class="p-lg flex items-center justify-between gap-md">
           <div class="flex flex-col min-w-0">
             <span class="font-title text-title-md truncate" x-text="h.filename || (h.kind === 'sheet' ? 'Spreadsheet' : 'Square CSV')"></span>
-            <span class="text-body-sm text-on-surface-variant" x-text="fmtDate(h.created_at.slice(0, 10), true) + ' · ' + (h.kind === 'sheet' ? 'Spreadsheet' : 'Square CSV')"></span>
+            <span class="text-body-sm text-on-surface-variant" x-text="fmtDate(h.created_at, true) + ' · ' + (h.kind === 'sheet' ? 'Spreadsheet' : 'Square CSV')"></span>
           </div>
           <span class="text-body-sm text-on-surface-variant tabular-nums shrink-0" x-text="h.rows_added + ' added' + (h.rows_skipped ? ', ' + h.rows_skipped + ' skipped' : '')"></span>
         </li>
@@ -227,12 +233,12 @@
         if (!c) return "Not connected yet. Connect once, and new sales and paid invoices come in on their own.";
         if (c.status === "needs_reconnect") return "Square asked to be connected again. It only takes a moment.";
         if (c.status === "revoked") return "Square access was turned off from Square's side. Connect again to pick back up.";
-        return `Connected since ${fmtDate(c.connected_at.slice(0, 10), true)}.`;
+        return `Connected since ${fmtStamp(c.connected_at, true)}.`;
       },
       syncText(r) {
         if (r.last_error) return "Hit a snag: " + r.last_error;
         if (r.in_progress) return "Partway through";
-        return r.synced_through ? "Up to date " + fmtDate(r.synced_through.slice(0, 10)) : "Not synced yet";
+        return r.synced_through ? "Up to date as of " + fmtStamp(r.synced_through) : "Not synced yet";
       },
 
       plural: (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`,
