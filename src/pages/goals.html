@@ -218,7 +218,7 @@
   </template>
 
   <!-- Trip form -->
-  <div x-show="trip" x-cloak class="fixed inset-0 z-30 bg-primary/30 flex items-end lg:items-center justify-center" @keydown.escape.window="trip = null" @click.self="trip = null">
+  <div x-show="trip" x-cloak class="fixed inset-0 z-30 bg-scrim/30 dark:bg-scrim/60 flex items-end lg:items-center justify-center" @keydown.escape.window="trip = null" @click.self="trip = null">
     <form @submit.prevent="saveTrip()" class="bg-surface-container-lowest w-full lg:max-w-[560px] max-h-[92vh] overflow-y-auto rounded-t-xl lg:rounded-xl p-xl flex flex-col gap-lg" role="dialog" aria-modal="true" aria-labelledby="tripf-title">
       <template x-if="trip">
         <div class="flex flex-col gap-lg">
@@ -254,7 +254,7 @@
   </div>
 
   <!-- Settings -->
-  <div x-show="st" x-cloak class="fixed inset-0 z-30 bg-primary/30 flex items-end lg:items-center justify-center" @keydown.escape.window="st = null" @click.self="st = null">
+  <div x-show="st" x-cloak class="fixed inset-0 z-30 bg-scrim/30 dark:bg-scrim/60 flex items-end lg:items-center justify-center" @keydown.escape.window="st = null" @click.self="st = null">
     <form @submit.prevent="saveSettings()" class="bg-surface-container-lowest w-full lg:max-w-[560px] max-h-[92vh] overflow-y-auto rounded-t-xl lg:rounded-xl p-xl flex flex-col gap-lg" role="dialog" aria-modal="true" aria-labelledby="st-title">
       <template x-if="st">
         <div class="flex flex-col gap-lg">

@@ -305,7 +305,7 @@
 
   <!-- ================= DIALOGS ================= -->
   <!-- Entry -->
-  <div x-show="entry" x-cloak class="fixed inset-0 z-30 bg-primary/30 flex items-end lg:items-center justify-center" @keydown.escape.window="entry = null" @click.self="entry = null">
+  <div x-show="entry" x-cloak class="fixed inset-0 z-30 bg-scrim/30 dark:bg-scrim/60 flex items-end lg:items-center justify-center" @keydown.escape.window="entry = null" @click.self="entry = null">
     <form @submit.prevent="saveEntry()" class="bg-surface-container-lowest w-full lg:max-w-[560px] max-h-[92vh] overflow-y-auto rounded-t-xl lg:rounded-xl p-xl flex flex-col gap-lg" role="dialog" aria-modal="true" aria-labelledby="entry-title">
       <template x-if="entry">
         <div class="flex flex-col gap-lg">
@@ -347,7 +347,7 @@
   </div>
 
   <!-- Payout -->
-  <div x-show="payout" x-cloak class="fixed inset-0 z-30 bg-primary/30 flex items-end lg:items-center justify-center" @keydown.escape.window="payout = null" @click.self="payout = null">
+  <div x-show="payout" x-cloak class="fixed inset-0 z-30 bg-scrim/30 dark:bg-scrim/60 flex items-end lg:items-center justify-center" @keydown.escape.window="payout = null" @click.self="payout = null">
     <form @submit.prevent="savePayout()" class="bg-surface-container-lowest w-full lg:max-w-[480px] rounded-t-xl lg:rounded-xl p-xl flex flex-col gap-lg" role="dialog" aria-modal="true" aria-labelledby="payout-title">
       <template x-if="payout">
         <div class="flex flex-col gap-lg">
@@ -368,7 +368,7 @@
   </div>
 
   <!-- PayQuicker preview -->
-  <div x-show="pq" x-cloak class="fixed inset-0 z-30 bg-primary/30 flex items-end lg:items-center justify-center" @keydown.escape.window="pq = null" @click.self="pq = null">
+  <div x-show="pq" x-cloak class="fixed inset-0 z-30 bg-scrim/30 dark:bg-scrim/60 flex items-end lg:items-center justify-center" @keydown.escape.window="pq = null" @click.self="pq = null">
     <div class="bg-surface-container-lowest w-full lg:max-w-[520px] max-h-[92vh] overflow-y-auto rounded-t-xl lg:rounded-xl p-xl flex flex-col gap-lg" role="dialog" aria-modal="true" aria-labelledby="pq-title">
       <template x-if="pq">
         <div class="flex flex-col gap-lg">
@@ -399,7 +399,7 @@
   </div>
 
   <!-- Miles -->
-  <div x-show="mile" x-cloak class="fixed inset-0 z-30 bg-primary/30 flex items-end lg:items-center justify-center" @keydown.escape.window="mile = null" @click.self="mile = null">
+  <div x-show="mile" x-cloak class="fixed inset-0 z-30 bg-scrim/30 dark:bg-scrim/60 flex items-end lg:items-center justify-center" @keydown.escape.window="mile = null" @click.self="mile = null">
     <form @submit.prevent="saveMile()" class="bg-surface-container-lowest w-full lg:max-w-[480px] rounded-t-xl lg:rounded-xl p-xl flex flex-col gap-lg" role="dialog" aria-modal="true" aria-labelledby="mile-title">
       <template x-if="mile">
         <div class="flex flex-col gap-lg">
@@ -420,7 +420,7 @@
   </div>
 
   <!-- Settings -->
-  <div x-show="st" x-cloak class="fixed inset-0 z-30 bg-primary/30 flex items-end lg:items-center justify-center" @keydown.escape.window="st = null" @click.self="st = null">
+  <div x-show="st" x-cloak class="fixed inset-0 z-30 bg-scrim/30 dark:bg-scrim/60 flex items-end lg:items-center justify-center" @keydown.escape.window="st = null" @click.self="st = null">
     <form @submit.prevent="saveSettings()" class="bg-surface-container-lowest w-full lg:max-w-[600px] max-h-[92vh] overflow-y-auto rounded-t-xl lg:rounded-xl p-xl flex flex-col gap-lg" role="dialog" aria-modal="true" aria-labelledby="st-title">
       <template x-if="st">
         <div class="flex flex-col gap-lg">

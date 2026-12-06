@@ -161,7 +161,7 @@
   </template>
 
   <!-- Add or edit a product -->
-  <div x-show="editing" x-cloak class="fixed inset-0 z-30 bg-primary/30 flex items-end lg:items-center justify-center" @keydown.escape.window="editing = null" @click.self="editing = null">
+  <div x-show="editing" x-cloak class="fixed inset-0 z-30 bg-scrim/30 dark:bg-scrim/60 flex items-end lg:items-center justify-center" @keydown.escape.window="editing = null" @click.self="editing = null">
     <form x-show="editing" @submit.prevent="save()" class="bg-surface-container-lowest w-full lg:max-w-[560px] max-h-[92vh] overflow-y-auto rounded-t-xl lg:rounded-xl p-xl flex flex-col gap-lg" role="dialog" aria-modal="true" aria-labelledby="product-title">
       <template x-if="editing">
         <div class="flex flex-col gap-lg">

@@ -313,7 +313,7 @@
   </template>
 
   <!-- Bulk step bar -->
-  <div x-show="selecting && canSelect()" x-cloak class="fixed inset-x-0 bottom-[76px] lg:bottom-lg lg:left-64 z-20 px-lg flex justify-center pointer-events-none">
+  <div x-show="selecting && canSelect()" x-cloak class="fixed inset-x-0 bottom-[76px] lg:bottom-lg lg:left-[var(--sidebar-w)] z-20 px-lg flex justify-center pointer-events-none">
     <div class="pointer-events-auto bg-primary text-on-primary rounded-xl shadow-lg p-md flex flex-col sm:flex-row items-stretch sm:items-center gap-sm w-full max-w-[640px]">
       <span class="font-label text-label-lg px-sm" x-text="picked.length === 1 ? '1 order chosen' : picked.length + ' orders chosen'"></span>
       <div class="flex gap-sm sm:ml-auto">
