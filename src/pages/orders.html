@@ -84,7 +84,7 @@
                     <span class="font-title text-title-md truncate" x-text="who(o)"></span>
                     <span class="font-title text-title-md tabular-nums shrink-0" x-text="money(o.total_cents)"></span>
                   </span>
-                  <span class="text-body-sm text-on-surface-variant line-clamp-2" x-text="o.items || 'No items'"></span>
+                  <span class="text-body-sm text-on-surface-variant line-clamp-2" x-text="itemTitles(o.items) || 'No items'"></span>
                   <span class="flex items-center justify-between gap-md pt-xs">
                     <span class="flex items-center gap-xs flex-wrap">
                       <span :class="STEP_STYLE[o.step].cls" class="font-label text-label-md rounded-full px-md py-xs" x-text="STEP_STYLE[o.step].long"></span>
@@ -134,7 +134,7 @@
             <span x-text="'#' + o.number"></span>
           </span>
           <span class="hidden lg:block font-title text-title-md truncate" x-text="who(o)"></span>
-          <span class="hidden lg:block text-body-sm text-on-surface-variant truncate" x-text="o.items || 'No items'"></span>
+          <span class="hidden lg:block text-body-sm text-on-surface-variant truncate" x-text="itemTitles(o.items) || 'No items'"></span>
           <span class="hidden lg:block text-body-sm tabular-nums" x-text="fmtDate(o.sold_on)"></span>
           <span class="hidden lg:block text-body-sm tabular-nums text-right font-title" x-text="money(o.total_cents)"></span>
           <span class="hidden lg:flex items-center gap-xs">
@@ -165,7 +165,7 @@
                   <span class="font-title text-title-md truncate" x-text="who(o)"></span>
                   <span class="font-title text-title-md tabular-nums shrink-0" x-text="money(o.total_cents)"></span>
                 </span>
-                <span class="text-body-sm text-on-surface-variant line-clamp-2" x-text="o.items || 'No items'"></span>
+                <span class="text-body-sm text-on-surface-variant line-clamp-2" x-text="itemTitles(o.items) || 'No items'"></span>
                 <span class="flex items-center justify-between gap-sm">
                   <span class="text-body-sm text-on-surface-variant" x-text="'#' + o.number + ' · ' + fmtDate(o.sold_on)"></span>
                   <span x-show="o.paid_at" class="font-label text-label-md rounded-full px-sm py-xs bg-surface-container border border-outline-variant">Paid</span>
@@ -289,7 +289,7 @@
                 <span class="font-title text-title-md truncate" x-text="who(o)"></span>
                 <span class="font-title text-title-md tabular-nums shrink-0" x-text="money(o.total_cents)"></span>
               </span>
-              <span class="text-body-sm text-on-surface-variant line-clamp-2" x-text="o.items || 'No items'"></span>
+              <span class="text-body-sm text-on-surface-variant line-clamp-2" x-text="itemTitles(o.items) || 'No items'"></span>
               <span class="flex items-center justify-between gap-md">
                 <span class="flex items-center gap-xs flex-wrap">
                   <span :class="STEP_STYLE[o.step].cls" class="font-label text-label-md rounded-full px-md py-xs" x-text="STEP_STYLE[o.step].long"></span>

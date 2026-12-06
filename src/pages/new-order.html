@@ -46,7 +46,7 @@
           <button type="button" role="radio" :aria-checked="customer && customer.id === c.id" @click="pickCustomer(c, true)"
                   :class="customer && customer.id === c.id ? 'border-primary ring-2 ring-primary/30 ' + tint(i).card : tint(i).card"
                   class="border rounded-xl px-lg py-md flex items-center gap-md text-left hover:border-primary">
-            <span :class="tint(i).avatar" class="w-11 h-11 rounded-full border border-outline-variant flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(c))"></span>
+            <span :class="avatarCls(c)" class="w-11 h-11 rounded-full flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(c))"></span>
             <span class="flex flex-col gap-xs min-w-0 flex-1">
               <span class="font-title text-title-md truncate" x-text="fullName(c)"></span>
               <span class="text-body-sm" :class="c.club_ready ? 'text-on-pink-container font-medium' : 'text-on-surface-variant'"

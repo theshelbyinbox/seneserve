@@ -207,7 +207,13 @@ route("GET", "/api/today", async (ctx) => {
   const s = await loadSettings(ctx);
   const month = s.today.slice(0, 7);
   const weekEnd = addDays(s.today, 7);
-  const [counts, top, rewards, glance, birthdays, recent] = await Promise.all([
+  // The same stretch of last month: the 1st through today's date (or its last day, if shorter).
+  const [y, m, d] = s.today.split("-").map(Number);
+  const prev = new Date(Date.UTC(y, m - 2, 1));
+  const prevDays = new Date(Date.UTC(y, m - 1, 0)).getUTCDate();
+  const pm = prev.toISOString().slice(0, 7);
+  const lastMonth = { from: `${pm}-01`, to: `${pm}-${String(Math.min(d, prevDays)).padStart(2, "0")}` };
+  const [counts, top, rewards, glance, topSellers, birthdays, recent] = await Promise.all([
     followUpCounts(ctx, s.today),
     followUps(ctx, "today", 3, s.today),
     ctx.db.all(
@@ -218,10 +224,18 @@ route("GET", "/api/today", async (ctx) => {
         GROUP BY c.id ORDER BY MAX(r.earned_on) DESC LIMIT 50`,
       s.today,
     ),
-    ctx.db.first<{ orders: number; sales: number; new_faces: number }>(
+    ctx.db.first<{ orders: number; sales: number; new_faces: number; last_sales_to_date: number }>(
       `SELECT (SELECT COUNT(*) FROM orders WHERE distributor_id = ?1 AND substr(sold_on, 1, 7) = ?2 AND source != 'senegence_web') AS orders,
               (SELECT COALESCE(SUM(total_cents), 0) FROM orders WHERE distributor_id = ?1 AND substr(sold_on, 1, 7) = ?2 AND source != 'senegence_web') AS sales,
-              (SELECT COUNT(*) FROM customers WHERE distributor_id = ?1 AND archived_at IS NULL AND substr(COALESCE(customer_since, created_at), 1, 7) = ?2) AS new_faces`,
+              (SELECT COUNT(*) FROM customers WHERE distributor_id = ?1 AND archived_at IS NULL AND substr(COALESCE(customer_since, created_at), 1, 7) = ?2) AS new_faces,
+              (SELECT COALESCE(SUM(total_cents), 0) FROM orders WHERE distributor_id = ?1 AND sold_on BETWEEN ?3 AND ?4 AND source != 'senegence_web') AS last_sales_to_date`,
+      month, lastMonth.from, lastMonth.to,
+    ),
+    // What sold most this month (names as sold, gift cards and fees left out).
+    ctx.db.all<{ name: string; qty: number }>(
+      `SELECT oi.name, SUM(oi.quantity) AS qty FROM order_items oi JOIN orders o ON o.id = oi.order_id AND o.distributor_id = ?1
+        WHERE oi.distributor_id = ?1 AND substr(o.sold_on, 1, 7) = ?2 AND o.source != 'senegence_web' AND NOT ${notConsumableSql("oi.name")}
+        GROUP BY lower(oi.name) ORDER BY qty DESC, oi.name LIMIT 3`,
       month,
     ),
     ctx.db.all<{ id: string; first_name: string; last_name: string | null; birthday: string }>(
@@ -234,11 +248,11 @@ route("GET", "/api/today", async (ctx) => {
     ),
     ctx.db.all(
       `SELECT o.id, o.total_cents, o.sold_on, o.invoiced_at, o.ordered_senegence_at, o.shipped_at, o.delivered_at,
-              c.first_name, c.last_name,
+              c.id AS customer_id, c.first_name, c.last_name,
               (SELECT group_concat(oi.name, ' + ') FROM order_items oi WHERE oi.distributor_id = ?1 AND oi.order_id = o.id) AS items
          FROM orders o LEFT JOIN customers c ON c.id = o.customer_id AND c.distributor_id = ?1
         WHERE o.distributor_id = ?1 ORDER BY o.sold_on DESC, o.number DESC LIMIT 3`,
     ),
   ]);
-  return json({ today: s.today, counts, followUps: top, rewards, glance, birthdays, recent });
+  return json({ today: s.today, counts, followUps: top, rewards, glance, top: topSellers, birthdays, recent });
 });

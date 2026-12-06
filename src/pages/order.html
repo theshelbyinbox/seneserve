@@ -16,7 +16,7 @@
     <main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl">
       <section class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-md">
         <div class="flex items-center gap-lg">
-          <span :class="tint(customer ? customer.id : '').avatar" class="w-14 h-14 rounded-full border border-primary/30 flex items-center justify-center font-display text-headline-md shrink-0" x-text="customer ? initials(fullName(customer)) : '?'"></span>
+          <span :class="customer ? avatarCls(customer) : ''" class="w-14 h-14 rounded-full flex items-center justify-center font-display text-headline-md shrink-0" x-text="customer ? initials(fullName(customer)) : '?'"></span>
           <div class="flex flex-col gap-xs">
             <h1 class="font-display text-display-lg-mobile lg:text-display-lg" x-text="customer ? fullName(customer) : 'Order'"></h1>
             <p class="text-body-sm text-on-surface-variant" x-text="'Order #' + o.number + ' · ' + fmtDate(o.sold_on, true) + (o.promo ? ' · ' + o.promo : '')"></p>

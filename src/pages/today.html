@@ -6,17 +6,20 @@
       <h1 class="font-display text-display-lg-mobile lg:text-display-lg" x-text="greeting() + ($store.me.name ? ', ' + $store.me.name : '')">Hello</h1>
       <p class="text-body-md text-on-surface-variant text-pretty pt-xs" x-show="loaded" x-text="summary()"></p>
     </div>
-    <span class="w-11 h-11 rounded-full bg-primary text-on-primary border border-primary/40 flex items-center justify-center font-title text-title-md shrink-0 lg:hidden" x-text="$store.me.initials"></span>
+    <a href="/settings" aria-label="Your profile" class="w-12 h-12 rounded-full bg-primary text-on-primary border-2 border-surface-container-lowest ring-1 ring-outline-variant flex items-center justify-center font-title text-title-md shrink-0 lg:hidden overflow-hidden">
+      <img x-show="$store.me.photo" :src="$store.me.photo" alt="" class="w-full h-full object-cover">
+      <span x-show="!$store.me.photo" x-text="$store.me.initials"></span>
+    </a>
   </header>
 
   <template x-if="error || $store.me.error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" x-text="error || $store.me.error"></p></template>
 
-  <section aria-label="Quick actions" class="flex flex-wrap gap-sm">
-    <a href="/new-order" class="flex-1 lg:flex-none bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 inline-flex items-center justify-center gap-xs hover:opacity-90">
+  <section aria-label="Quick actions" class="grid grid-cols-3 gap-sm lg:flex lg:flex-wrap">
+    <a href="/new-order" class="bg-primary text-on-primary rounded-full px-sm lg:px-xl py-sm min-h-11 inline-flex items-center justify-center gap-xs hover:opacity-90 whitespace-nowrap">
       <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span><span class="font-label text-label-md">New Order</span></a>
-    <a href="/customer-edit" class="bg-pink-container text-on-pink-container rounded-full px-lg py-sm min-h-11 inline-flex items-center justify-center gap-xs hover:opacity-90">
+    <a href="/customer-edit" class="bg-pink-container text-on-pink-container rounded-full px-sm lg:px-lg py-sm min-h-11 inline-flex items-center justify-center gap-xs hover:opacity-90 whitespace-nowrap">
       <span class="material-symbols-outlined text-[18px]" aria-hidden="true">person_add</span><span class="font-label text-label-md">Customer</span></a>
-    <a href="/follow-ups" class="bg-sky-container text-on-sky-container rounded-full px-lg py-sm min-h-11 inline-flex items-center justify-center gap-xs hover:opacity-90">
+    <a href="/follow-ups" class="bg-sky-container text-on-sky-container rounded-full px-sm lg:px-lg py-sm min-h-11 inline-flex items-center justify-center gap-xs hover:opacity-90 whitespace-nowrap">
       <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit_note</span><span class="font-label text-label-md">Follow-Up</span></a>
   </section>
 
@@ -94,7 +97,7 @@
           <template x-for="(f, i) in d.followUps" :key="f.id">
             <a :href="'/follow-ups'" class="bg-surface-container border border-outline-variant rounded-lg p-md flex items-center justify-between gap-md hover:border-primary">
               <span class="flex items-center gap-md min-w-0">
-                <span :class="tint(i).avatar" class="w-10 h-10 rounded-full border border-outline-variant flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(f))"></span>
+                <span :class="avatarCls(f)" class="w-10 h-10 rounded-full flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(f))"></span>
                 <span class="flex flex-col gap-xs min-w-0">
                   <span class="font-title text-title-md truncate" x-text="shortName(f)"></span>
                   <span class="text-body-sm text-on-surface-variant truncate" x-text="followUpWhy(f)"></span>
@@ -126,7 +129,7 @@
         <template x-for="(r, i) in d.rewards.slice(0, 5)" :key="r.id">
           <div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-md flex items-center justify-between gap-md">
             <span class="flex items-center gap-md min-w-0">
-              <span :class="tint(i + 2).avatar" class="w-10 h-10 rounded-full border border-outline-variant flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(r))"></span>
+              <span :class="avatarCls(r)" class="w-10 h-10 rounded-full flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(r))"></span>
               <span class="min-w-0">
                 <span class="block font-title text-title-md truncate" x-text="shortName(r)"></span>
                 <span class="block text-body-sm text-on-surface-variant" x-text="'Earned ' + fmtDate(r.earned_on) + ' · Exp ' + fmtDate(r.expires_on)"></span>
@@ -143,10 +146,29 @@
           <h2 class="font-headline text-headline-md">This month at a glance</h2>
           <span class="font-label text-label-md bg-secondary-container text-on-secondary-container rounded-full px-md py-xs" x-text="new Date().toLocaleDateString('en-US', { month: 'long' })"></span>
         </div>
-        <div class="grid grid-cols-[1fr_1.35fr_1fr] gap-sm">
-          <div class="bg-sky-container rounded-lg p-md flex flex-col gap-xs min-w-0"><span class="font-headline text-headline-md text-on-sky-container tabular-nums" x-text="d.glance.orders"></span><span class="text-body-sm text-on-sky-container">Orders</span></div>
-          <div class="bg-teal-container rounded-lg p-md flex flex-col gap-xs min-w-0"><span class="font-headline text-headline-md text-on-teal-container tabular-nums whitespace-nowrap" x-text="money(d.glance.sales)"></span><span class="text-body-sm text-on-teal-container">Sales</span></div>
-          <div class="bg-pink-container rounded-lg p-md flex flex-col gap-xs min-w-0"><span class="font-headline text-headline-md text-on-pink-container tabular-nums" x-text="d.glance.new_faces"></span><span class="text-body-sm text-on-pink-container">New faces</span></div>
+        <!-- The tiles above already show orders and sales, so this card shows how the month is going instead. -->
+        <div class="grid grid-cols-3 gap-sm">
+          <div class="bg-sky-container rounded-lg p-md flex flex-col gap-xs min-w-0">
+            <span class="font-headline text-headline-md text-on-sky-container tabular-nums whitespace-nowrap" x-text="trend().text"></span>
+            <span class="text-body-sm text-on-sky-container" x-text="trend().label"></span></div>
+          <div class="bg-teal-container rounded-lg p-md flex flex-col gap-xs min-w-0">
+            <span class="font-headline text-headline-md text-on-teal-container tabular-nums whitespace-nowrap" x-text="d.glance.orders ? money(Math.round(d.glance.sales / d.glance.orders)) : '-'"></span>
+            <span class="text-body-sm text-on-teal-container">Average order</span></div>
+          <div class="bg-pink-container rounded-lg p-md flex flex-col gap-xs min-w-0">
+            <span class="font-headline text-headline-md text-on-pink-container tabular-nums" x-text="d.glance.new_faces"></span>
+            <span class="text-body-sm text-on-pink-container">New faces</span></div>
+        </div>
+        <div x-show="d.top && d.top.length" class="flex flex-col gap-xs">
+          <span class="font-label text-label-md text-on-surface-variant">Top sellers this month</span>
+          <ol class="flex flex-col gap-xs">
+            <template x-for="(t, i) in d.top" :key="t.name">
+              <li class="flex items-center justify-between gap-md text-body-md">
+                <span class="flex items-center gap-sm min-w-0"><span class="w-6 h-6 rounded-full bg-surface-container-high flex items-center justify-center font-label text-label-md shrink-0" x-text="i + 1"></span>
+                  <span class="truncate" x-text="bundle(t.name).title"></span></span>
+                <span class="text-on-surface-variant tabular-nums shrink-0" x-text="t.qty + ' sold'"></span>
+              </li>
+            </template>
+          </ol>
         </div>
       </section>
 
@@ -159,10 +181,11 @@
           <template x-for="(o, i) in d.recent" :key="o.id">
             <a :href="'/order?id=' + o.id" class="py-md flex items-center justify-between gap-md hover:opacity-80">
               <span class="flex items-center gap-md min-w-0">
-                <span :class="tint(i).avatar" class="w-10 h-10 rounded-full border border-outline-variant flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(o))"></span>
+                <span :class="avatarCls(o)" class="w-10 h-10 rounded-full flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(o))"></span>
                 <span class="flex flex-col gap-xs min-w-0">
                   <span class="font-title text-title-md truncate" x-text="shortName(o)"></span>
-                  <span class="text-body-sm text-on-surface-variant truncate" x-text="o.items"></span>
+                  <span class="text-body-sm text-on-surface-variant truncate" x-text="itemTitles(o.items)"></span>
+                  <span x-show="bundle(o.items).includes && !String(o.items).includes(' + ')" class="text-[12px] leading-4 text-on-surface-variant/80 line-clamp-1" x-text="bundle(o.items).includes"></span>
                 </span>
               </span>
               <span class="text-right flex flex-col items-end gap-xs shrink-0">
@@ -181,7 +204,14 @@
   function todayPage() {
     return {
       loaded: false, error: "", pv: null,
-      d: { counts: { today: 0 }, followUps: [], rewards: [], glance: { orders: 0, sales: 0, new_faces: 0 }, birthdays: [], recent: [] },
+      d: { counts: { today: 0 }, followUps: [], rewards: [], glance: { orders: 0, sales: 0, new_faces: 0, last_sales_to_date: 0 }, top: [], birthdays: [], recent: [] },
+      // Sales so far this month against the same days last month.
+      trend() {
+        const now = this.d.glance.sales, then = this.d.glance.last_sales_to_date;
+        if (!then) return { text: now ? "New" : "-", label: "vs last month" };
+        const pct = Math.round(((now - then) / then) * 100);
+        return { text: (pct > 0 ? "+" : "") + pct + "%", label: "vs this time last month" };
+      },
       async load() {
         api("/pv/pulse").then((p) => (this.pv = p)).catch(() => {});
         try { this.d = await api("/today"); } catch (e) { this.error = e.message; }
