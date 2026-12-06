@@ -1,0 +1,637 @@
+<!--meta {"title": "Money", "nav": "money"} -->
+<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl" x-data="moneyPage()" x-init="init()">
+  <header class="flex flex-col gap-xs pb-lg border-b border-outline-variant">
+    <span class="font-label text-label-md text-primary no-print">More · Money</span>
+    <div class="flex items-end justify-between gap-md">
+      <h1 class="font-display text-display-lg-mobile lg:text-display-lg">Money</h1>
+      <button type="button" @click="openSettings()" class="no-print bg-surface-container-low border border-outline-variant rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs hover:border-primary shrink-0">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">tune</span><span class="font-label text-label-md">Money settings</span>
+      </button>
+    </div>
+    <div class="no-print flex gap-xs pt-sm" role="tablist" aria-label="Money views">
+      <template x-for="k in [['month', 'Month'], ['year', 'Year'], ['tax', 'Tax summary']]" :key="k[0]">
+        <button type="button" role="tab" @click="show(k[0])" :aria-selected="tab === k[0]"
+                :class="tab === k[0] ? 'bg-primary text-on-primary' : 'bg-surface-container-low text-on-surface-variant border border-outline-variant'"
+                class="rounded-full px-lg py-sm min-h-10 font-label text-label-md" x-text="k[1]"></button>
+      </template>
+    </div>
+  </header>
+
+  <template x-if="error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" role="alert" x-text="error"></p></template>
+
+  <!-- ================= MONTH ================= -->
+  <template x-if="tab === 'month' && m">
+    <div class="flex flex-col gap-xl">
+      <div class="flex items-center justify-between gap-md">
+        <button type="button" @click="goMonth(-1)" class="w-10 h-10 rounded-full hover:bg-surface-container flex items-center justify-center" aria-label="Previous month"><span class="material-symbols-outlined" aria-hidden="true">chevron_left</span></button>
+        <h2 class="font-headline text-headline-md text-center" x-text="fmtMonthLong(m.month)"></h2>
+        <button type="button" @click="goMonth(1)" :disabled="m.month >= m.today.slice(0, 7)" class="w-10 h-10 rounded-full hover:bg-surface-container flex items-center justify-center disabled:opacity-30" aria-label="Next month"><span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></button>
+      </div>
+
+      <!-- Headline: total sales, then net profit, then margin -->
+      <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-lg" aria-label="This month at a glance">
+        <div class="flex flex-col gap-xs">
+          <span class="font-label text-label-md text-on-surface-variant">Total sales</span>
+          <span class="font-display text-display-lg-mobile lg:text-display-lg tabular-nums" x-text="money(m.totals.income)"></span>
+        </div>
+        <div class="grid grid-cols-2 gap-md">
+          <div class="rounded-xl p-lg flex flex-col gap-xs" :class="m.totals.net >= 0 ? 'bg-teal-container text-on-teal-container' : 'bg-pink-container text-on-pink-container'">
+            <span class="font-label text-label-md">Net profit</span>
+            <span class="font-headline text-headline-md tabular-nums" x-text="money(m.totals.net)"></span>
+          </div>
+          <div class="rounded-xl p-lg flex flex-col gap-xs bg-surface-container-lowest border border-outline-variant">
+            <span class="font-label text-label-md">Margin</span>
+            <span class="font-headline text-headline-md tabular-nums" x-text="m.totals.margin_pct === null ? '-' : m.totals.margin_pct + '%'"></span>
+          </div>
+        </div>
+        <p x-show="m.source === 'closed'" class="text-body-sm text-on-surface-variant inline-flex items-center gap-xs">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">lock</span><span x-text="'Closed on ' + fmtDate((m.closed_at || '').slice(0, 10), true) + '. These numbers are saved as they were.'"></span>
+        </p>
+        <p x-show="m.changed_since_close" class="bg-amber-container text-on-amber-container rounded-xl p-md text-body-sm text-pretty"
+           x-text="'Something dated in this month changed after you closed it. Right now it adds up to ' + money(m.live.net) + ' profit. Reopen and close again to keep the new numbers.'"></p>
+        <p x-show="m.source === 'sheet'" class="text-body-sm text-on-surface-variant text-pretty">These totals come from your spreadsheet, so there's no breakdown for this month.</p>
+      </section>
+
+      <!-- How it adds up -->
+      <section x-show="m.source !== 'sheet'" class="bg-surface-container-lowest border border-outline-variant rounded-xl p-xl flex flex-col gap-md" aria-labelledby="adds-title">
+        <h3 id="adds-title" class="font-title text-title-lg">How it adds up</h3>
+        <dl class="flex flex-col gap-sm text-body-md">
+          <div class="flex justify-between gap-md font-title text-title-md"><dt>Income</dt><dd class="tabular-nums" x-text="money(m.totals.income)"></dd></div>
+          <div class="flex justify-between gap-md pl-md"><dt x-text="'Square and app sales (' + m.counts.orders + (m.counts.orders === 1 ? ' order)' : ' orders)')"></dt><dd class="tabular-nums" x-text="money(m.totals.sales)"></dd></div>
+          <div class="flex justify-between gap-md pl-md"><dt>SeneGence payouts</dt><dd class="tabular-nums" x-text="money(m.totals.payouts)"></dd></div>
+          <div class="flex justify-between gap-md pl-md"><dt>Other income</dt><dd class="tabular-nums" x-text="money(m.totals.other_income)"></dd></div>
+
+          <div class="flex justify-between gap-md font-title text-title-md pt-sm"><dt>Cost of sales</dt><dd class="tabular-nums" x-text="'-' + money(m.totals.cost_of_sales)"></dd></div>
+          <div class="flex justify-between gap-md pl-md"><dt x-text="'SeneGence orders (' + m.senegence_orders.length + ')'"></dt><dd class="tabular-nums" x-text="money(m.totals.senegence_orders)"></dd></div>
+          <div class="flex justify-between gap-md pl-md">
+            <dt class="flex flex-col"><span>Square fees</span>
+              <span x-show="m.fees.estimated" class="text-body-sm text-on-surface-variant" x-text="money(m.fees.estimated) + ' estimated at ' + (m.settings.square_fee_bp / 100) + '% until Square reports it'"></span></dt>
+            <dd class="tabular-nums" x-text="money(m.totals.square_fees)"></dd></div>
+          <div class="flex justify-between gap-md pl-md"><dt x-text="'Gifts with purchase (' + m.counts.gifts + ')'"></dt><dd class="tabular-nums" x-text="money(m.totals.gifts)"></dd></div>
+          <div class="flex justify-between gap-md pl-md"><dt>Red Aspen and other product</dt><dd class="tabular-nums" x-text="money(m.totals.red_aspen)"></dd></div>
+
+          <div class="flex justify-between gap-md font-title text-title-md pt-sm border-t border-outline-variant"><dt>Gross profit</dt><dd class="tabular-nums" x-text="money(m.totals.gross)"></dd></div>
+          <div class="flex justify-between gap-md"><dt>Operating expenses</dt><dd class="tabular-nums" x-text="'-' + money(m.totals.operating)"></dd></div>
+          <div class="flex justify-between gap-md font-title text-title-md pt-sm border-t border-outline-variant"><dt>Net profit</dt><dd class="tabular-nums" x-text="money(m.totals.net)"></dd></div>
+        </dl>
+        <p x-show="m.counts.gifts && m.totals.gifts === 0" class="text-body-sm text-on-surface-variant text-pretty">Your gifts don't have a cost yet. Add what each one costs you in Settings, under gifts with purchase.</p>
+      </section>
+
+      <!-- Subscriptions to check -->
+      <template x-if="toConfirm().length && !m.closed_at">
+        <section class="bg-amber-container/50 border border-amber/30 rounded-xl p-xl flex flex-col gap-md" aria-labelledby="subs-title">
+          <h3 id="subs-title" class="font-title text-title-lg">Subscriptions this month</h3>
+          <p class="text-body-sm text-pretty">These fill in on their own. Tap Paid to keep one, or Not this month to leave it out.</p>
+          <template x-for="e in toConfirm()" :key="e.id">
+            <div class="flex items-center gap-md flex-wrap">
+              <span class="flex-1 min-w-[140px]"><span class="font-title text-title-md" x-text="e.vendor"></span>
+                <span class="text-body-sm text-on-surface-variant" x-text="' · ' + fmtDate(e.on_date)"></span></span>
+              <span class="font-title text-title-md tabular-nums" x-text="money(e.amount_cents)"></span>
+              <button type="button" @click="confirmSub(e, false)" class="bg-primary text-on-primary rounded-full px-lg py-xs min-h-10 font-label text-label-md">Paid</button>
+              <button type="button" @click="confirmSub(e, true)" class="rounded-full px-md py-xs min-h-10 font-label text-label-md border border-outline-variant bg-surface-container-lowest">Not this month</button>
+            </div>
+          </template>
+        </section>
+      </template>
+
+      <!-- Add buttons -->
+      <div x-show="!m.closed_at" class="flex flex-wrap gap-sm">
+        <button type="button" @click="newEntry('expense')" class="bg-primary text-on-primary rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>Expense</button>
+        <button type="button" @click="newEntry('income')" class="bg-surface-container-low border border-outline-variant rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:border-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>Money in</button>
+        <button type="button" @click="newEntry('cost_of_sales')" class="bg-surface-container-low border border-outline-variant rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:border-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>Red Aspen order</button>
+        <button type="button" @click="payout = { paid_on: defaultDate(), amount: '', description: '' }" class="bg-surface-container-low border border-outline-variant rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:border-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>Payout</button>
+        <button type="button" @click="mile = { driven_on: defaultDate(), miles: '', purpose: '' }" class="bg-surface-container-low border border-outline-variant rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:border-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>Miles</button>
+      </div>
+
+      <!-- Entries -->
+      <section class="flex flex-col gap-sm" aria-labelledby="entries-title">
+        <h3 id="entries-title" class="font-title text-title-lg">Money in and out</h3>
+        <p x-show="!shownEntries().length" class="text-body-md text-on-surface-variant">Nothing typed in yet for this month. Square sales, SeneGence orders and gifts count on their own.</p>
+        <div x-show="shownEntries().length" class="bg-surface-container-lowest border border-outline-variant rounded-xl divide-y divide-outline-variant">
+          <template x-for="e in shownEntries()" :key="e.id">
+            <button type="button" @click="editEntry(e)" :disabled="!!m.closed_at" class="w-full p-md flex items-center gap-md text-left hover:bg-surface-container-low disabled:hover:bg-transparent">
+              <span class="w-9 h-9 rounded-full flex items-center justify-center shrink-0" :class="kindStyle(e.kind)">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true" x-text="e.kind === 'income' ? 'south_west' : e.kind === 'cost_of_sales' ? 'inventory_2' : 'north_east'"></span></span>
+              <span class="flex-1 min-w-0 flex flex-col">
+                <span class="font-title text-title-md truncate" x-text="e.vendor || label(e)"></span>
+                <span class="text-body-sm text-on-surface-variant truncate" x-text="fmtDate(e.on_date) + ' · ' + label(e) + ' · ' + m.labels.business[e.business] + (e.confirmed === 0 ? ' · not checked yet' : '')"></span>
+              </span>
+              <span x-show="e.receipt_photo_id" class="material-symbols-outlined text-[18px] text-on-surface-variant" aria-label="Has a receipt">receipt</span>
+              <span class="font-title text-title-md tabular-nums shrink-0" x-text="(e.kind === 'income' ? '+' : '-') + money(e.amount_cents)"></span>
+            </button>
+          </template>
+        </div>
+      </section>
+
+      <!-- Payouts -->
+      <section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-xl flex flex-col gap-md" aria-labelledby="payouts-title">
+        <div class="flex items-center justify-between gap-md flex-wrap">
+          <h3 id="payouts-title" class="font-title text-title-lg">SeneGence payouts</h3>
+          <button x-show="!m.closed_at" type="button" @click="importPayQuicker()" class="font-label text-label-md text-primary underline underline-offset-2 min-h-10 inline-flex items-center gap-xs">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">upload_file</span>Import a PayQuicker file</button>
+        </div>
+        <p x-show="!m.payouts.length" class="text-body-md text-on-surface-variant">No payouts yet this month.</p>
+        <template x-for="p in m.payouts" :key="p.id">
+          <div class="flex items-center gap-md">
+            <span class="flex-1 min-w-0 flex flex-col">
+              <span class="font-title text-title-md truncate" x-text="p.memo || p.description || 'Payout'"></span>
+              <span class="text-body-sm text-on-surface-variant" x-text="fmtDate(p.paid_on) + (p.source === 'payquicker' ? ' · from PayQuicker' : ' · typed')"></span>
+            </span>
+            <span class="font-title text-title-md tabular-nums" x-text="money(p.amount_cents)"></span>
+            <button x-show="!m.closed_at" type="button" @click="removePayout(p)" class="w-10 h-10 rounded-full hover:bg-surface-container flex items-center justify-center" :aria-label="'Remove payout from ' + fmtDate(p.paid_on)"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span></button>
+          </div>
+        </template>
+      </section>
+
+      <!-- Mileage -->
+      <section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-xl flex flex-col gap-md" aria-labelledby="miles-title">
+        <div class="flex items-baseline justify-between gap-md">
+          <h3 id="miles-title" class="font-title text-title-lg">Mileage</h3>
+          <span class="text-body-sm text-on-surface-variant tabular-nums" x-text="milesThisMonth() + ' miles this month'"></span>
+        </div>
+        <p x-show="!m.mileage.length" class="text-body-md text-on-surface-variant">No business miles yet this month. They go on your tax summary, not your profit.</p>
+        <template x-for="r in m.mileage" :key="r.id">
+          <div class="flex items-center gap-md">
+            <span class="flex-1 min-w-0 flex flex-col"><span class="font-title text-title-md truncate" x-text="r.purpose"></span>
+              <span class="text-body-sm text-on-surface-variant" x-text="fmtDate(r.driven_on)"></span></span>
+            <span class="font-title text-title-md tabular-nums" x-text="(r.miles_x10 / 10).toLocaleString('en-US') + ' mi'"></span>
+            <button x-show="!m.closed_at" type="button" @click="removeMile(r)" class="w-10 h-10 rounded-full hover:bg-surface-container flex items-center justify-center" :aria-label="'Remove trip: ' + r.purpose"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span></button>
+          </div>
+        </template>
+      </section>
+
+      <!-- Notes, stock, close -->
+      <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-md" aria-labelledby="notes-title">
+        <h3 id="notes-title" class="font-title text-title-lg">Notes for the month</h3>
+        <textarea x-model="notes" rows="3" class="field" placeholder="Big event, a slow week, what you'd do again..." aria-label="Notes for the month"></textarea>
+        <label class="flex flex-col gap-xs sm:max-w-[260px]"><span class="font-label text-label-md">Stock on hand at month end (optional)</span>
+          <input x-model="stock" type="text" inputmode="decimal" placeholder="0.00" class="field"></label>
+        <div class="flex justify-between items-center gap-md flex-wrap">
+          <button type="button" @click="saveMonth()" :disabled="busy" class="bg-surface-container-lowest border border-outline-variant rounded-full px-lg py-sm min-h-11 font-label text-label-md hover:border-primary">Save notes</button>
+          <button x-show="!m.closed_at && m.month < m.today.slice(0, 7)" type="button" @click="closeMonth()" :disabled="busy" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">lock</span>Close this month</button>
+          <button x-show="m.closed_at" type="button" @click="reopenMonth()" :disabled="busy" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md border border-outline-variant">Reopen this month</button>
+        </div>
+        <p x-show="!m.closed_at && m.month < m.today.slice(0, 7)" class="text-body-sm text-on-surface-variant text-pretty">Closing saves this month's numbers as they are and stops changes to it, so your year stays steady. You can reopen it any time.</p>
+      </section>
+    </div>
+  </template>
+
+  <!-- ================= YEAR ================= -->
+  <template x-if="tab === 'year' && y">
+    <div class="flex flex-col gap-xl">
+      <div class="flex items-center justify-between gap-md">
+        <button type="button" @click="goYear(-1)" class="w-10 h-10 rounded-full hover:bg-surface-container flex items-center justify-center" aria-label="Previous year"><span class="material-symbols-outlined" aria-hidden="true">chevron_left</span></button>
+        <h2 class="font-headline text-headline-md" x-text="y.year"></h2>
+        <button type="button" @click="goYear(1)" :disabled="y.year >= Number(y.today.slice(0, 4))" class="w-10 h-10 rounded-full hover:bg-surface-container flex items-center justify-center disabled:opacity-30" aria-label="Next year"><span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></button>
+      </div>
+
+      <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-lg" aria-label="Year at a glance">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-md">
+          <div class="flex flex-col gap-xs"><span class="font-label text-label-md text-on-surface-variant">Total sales</span>
+            <span class="font-headline text-headline-md tabular-nums" x-text="money(y.totals.income)"></span></div>
+          <div class="flex flex-col gap-xs"><span class="font-label text-label-md text-on-surface-variant" x-text="y.year === Number(y.today.slice(0, 4)) ? 'Profit so far this year' : 'Profit for the year'"></span>
+            <span class="font-headline text-headline-md tabular-nums" :class="y.ytd_net < 0 ? 'text-pink' : 'text-teal'" x-text="money(y.ytd_net)"></span>
+            <span class="text-body-sm text-on-surface-variant" x-text="'Same point last year: ' + money(y.last_ytd_net)"></span></div>
+          <div class="flex flex-col gap-xs"><span class="font-label text-label-md text-on-surface-variant">Best month</span>
+            <span class="font-headline text-headline-md" x-text="y.best ? MONTHS[Number(y.best.month.slice(5)) - 1] : '-'"></span>
+            <span x-show="y.best" class="text-body-sm text-on-surface-variant tabular-nums" x-text="y.best ? money(y.best.net) + ' profit' : ''"></span></div>
+        </div>
+        <template x-if="y.profit_goal_cents">
+          <div class="flex flex-col gap-xs">
+            <div class="flex justify-between text-body-sm"><span x-text="'Profit goal ' + money(y.profit_goal_cents)"></span>
+              <span class="tabular-nums" x-text="Math.max(0, Math.round((y.ytd_net / y.profit_goal_cents) * 100)) + '%'"></span></div>
+            <div class="h-3 rounded-full bg-surface-container-high overflow-hidden" role="progressbar" :aria-valuenow="Math.max(0, y.ytd_net)" aria-valuemin="0" :aria-valuemax="y.profit_goal_cents">
+              <div class="h-full rounded-full bg-teal" :style="'width:' + Math.min(100, Math.max(0, (y.ytd_net / y.profit_goal_cents) * 100)) + '%'"></div></div>
+          </div>
+        </template>
+      </section>
+
+      <!-- Profit by month, this year beside last year -->
+      <section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-xl flex flex-col gap-md" aria-labelledby="bars-title">
+        <div class="flex items-baseline justify-between gap-md flex-wrap">
+          <h3 id="bars-title" class="font-title text-title-lg">Profit by month</h3>
+          <span class="text-body-sm text-on-surface-variant inline-flex items-center gap-md">
+            <span class="inline-flex items-center gap-xs"><span class="w-3 h-3 rounded-sm bg-teal"></span><span x-text="y.year"></span></span>
+            <span class="inline-flex items-center gap-xs"><span class="w-3 h-3 rounded-sm bg-surface-container-high"></span><span x-text="y.year - 1"></span></span>
+          </span>
+        </div>
+        <div class="grid grid-cols-12 gap-xs items-end h-40" aria-hidden="true">
+          <template x-for="(r, i) in y.months" :key="r.month">
+            <div class="h-full flex items-end justify-center gap-[2px]">
+              <span class="w-1/2 rounded-t-sm bg-surface-container-high" :style="'height:' + barPct(y.last_year[i].net) + '%'"></span>
+              <span class="w-1/2 rounded-t-sm" :class="r.net < 0 ? 'bg-pink' : 'bg-teal'" :style="'height:' + barPct(r.net) + '%'"></span>
+            </div>
+          </template>
+        </div>
+        <div class="grid grid-cols-12 gap-xs text-center text-body-sm text-on-surface-variant" aria-hidden="true">
+          <template x-for="r in y.months" :key="r.month"><span x-text="MONTHS[Number(r.month.slice(5)) - 1].slice(0, 1)"></span></template>
+        </div>
+      </section>
+
+      <section class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-x-auto" aria-labelledby="ytable-title">
+        <h3 id="ytable-title" class="sr-only">Month by month</h3>
+        <table class="w-full text-body-sm tabular-nums">
+          <thead><tr class="text-left text-on-surface-variant border-b border-outline-variant">
+            <th class="px-sm py-md sm:p-md font-label text-label-md">Month</th><th class="px-sm py-md sm:p-md font-label text-label-md text-right">Income</th>
+            <th class="hidden sm:table-cell px-sm py-md sm:p-md font-label text-label-md text-right">Expenses</th><th class="px-sm py-md sm:p-md font-label text-label-md text-right">Profit</th>
+            <th class="px-sm py-md sm:p-md font-label text-label-md text-right" x-text="(y.year - 1) + ' profit'"></th></tr></thead>
+          <tbody>
+            <template x-for="(r, i) in y.months" :key="r.month">
+              <tr class="border-b border-outline-variant last:border-0" :class="r.future ? 'text-on-surface-variant' : ''">
+                <td class="px-sm py-md sm:p-md"><a :href="'/money?month=' + r.month" class="underline-offset-2 hover:underline" x-text="MONTHS[Number(r.month.slice(5)) - 1]"></a>
+                  <span x-show="r.source === 'closed'" class="material-symbols-outlined text-[14px] text-on-surface-variant" aria-label="closed">lock</span>
+                  <span x-show="r.source === 'sheet'" class="text-on-surface-variant"> · sheet</span></td>
+                <td class="px-sm py-md sm:p-md text-right" x-text="r.income ? money(r.income) : '-'"></td>
+                <td class="hidden sm:table-cell px-sm py-md sm:p-md text-right" x-text="r.expenses ? money(r.expenses) : '-'"></td>
+                <td class="px-sm py-md sm:p-md text-right font-title" :class="r.net < 0 ? 'text-pink' : ''" x-text="r.income || r.expenses ? money(r.net) : '-'"></td>
+                <td class="px-sm py-md sm:p-md text-right text-on-surface-variant" x-text="y.last_year[i].income || y.last_year[i].expenses ? money(y.last_year[i].net) : '-'"></td>
+              </tr>
+            </template>
+            <tr class="font-title border-t border-outline">
+              <td class="px-sm py-md sm:p-md">Year</td><td class="px-sm py-md sm:p-md text-right" x-text="money(y.totals.income)"></td><td class="hidden sm:table-cell px-sm py-md sm:p-md text-right" x-text="money(y.totals.expenses)"></td>
+              <td class="px-sm py-md sm:p-md text-right" x-text="money(y.totals.net)"></td><td class="px-sm py-md sm:p-md text-right text-on-surface-variant" x-text="money(y.last_year_totals.net)"></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+      <p class="text-body-sm text-on-surface-variant text-pretty">"Sheet" months come from your old spreadsheets. Closed months use the numbers saved when you closed them.</p>
+    </div>
+  </template>
+
+  <!-- ================= TAX ================= -->
+  <template x-if="tab === 'tax' && t">
+    <div class="flex flex-col gap-xl">
+      <div class="no-print flex items-center justify-between gap-md">
+        <button type="button" @click="goYear(-1)" class="w-10 h-10 rounded-full hover:bg-surface-container flex items-center justify-center" aria-label="Previous year"><span class="material-symbols-outlined" aria-hidden="true">chevron_left</span></button>
+        <h2 class="font-headline text-headline-md" x-text="t.year"></h2>
+        <button type="button" @click="goYear(1)" :disabled="t.year >= Number(m?.today?.slice(0, 4) || t.year)" class="w-10 h-10 rounded-full hover:bg-surface-container flex items-center justify-center disabled:opacity-30" aria-label="Next year"><span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></button>
+      </div>
+      <section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-xl flex flex-col gap-lg" aria-labelledby="tax-title">
+        <div class="flex flex-col gap-xs">
+          <h3 id="tax-title" class="font-headline text-headline-md" x-text="'Business summary for ' + t.year"></h3>
+          <p class="text-body-sm text-on-surface-variant">For your tax preparer to confirm. SeneServe adds up your records; it doesn't give tax advice.</p>
+        </div>
+        <div class="no-print flex flex-wrap gap-sm">
+          <button type="button" @click="window.print()" class="bg-primary text-on-primary rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">print</span>Print</button>
+          <a :href="'/api/money/tax?format=csv&year=' + t.year" class="bg-surface-container-low border border-outline-variant rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:border-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>Summary CSV</a>
+          <a :href="'/api/money/mileage.csv?year=' + t.year" class="bg-surface-container-low border border-outline-variant rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:border-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>Mileage log CSV</a>
+        </div>
+        <template x-for="sec in taxSections()" :key="sec.name">
+          <div class="flex flex-col gap-xs">
+            <h4 class="font-title text-title-md pt-sm" x-text="sec.name"></h4>
+            <template x-for="l in sec.lines" :key="l.label">
+              <div class="flex justify-between gap-md text-body-md border-b border-outline-variant py-xs">
+                <span class="flex flex-col"><span x-text="l.label"></span><span x-show="l.note" class="text-body-sm text-on-surface-variant" x-text="l.note"></span></span>
+                <span class="tabular-nums" x-text="money(l.cents)"></span></div>
+            </template>
+          </div>
+        </template>
+        <p x-show="!t.lines.length" class="text-body-md text-on-surface-variant">Nothing recorded for this year yet.</p>
+        <dl class="flex flex-col gap-xs pt-sm border-t border-outline text-body-md">
+          <div class="flex justify-between"><dt>Income</dt><dd class="tabular-nums" x-text="money(t.totals.income)"></dd></div>
+          <div class="flex justify-between"><dt>Cost of sales</dt><dd class="tabular-nums" x-text="money(t.totals.cost_of_sales)"></dd></div>
+          <div class="flex justify-between"><dt>Expenses</dt><dd class="tabular-nums" x-text="money(t.totals.operating)"></dd></div>
+          <div class="flex justify-between font-title text-title-md"><dt>Net profit</dt><dd class="tabular-nums" x-text="money(t.totals.net)"></dd></div>
+        </dl>
+        <div class="flex flex-col gap-xs">
+          <h4 class="font-title text-title-md">Mileage</h4>
+          <p class="text-body-md" x-text="t.mileage.miles.toLocaleString('en-US') + ' business miles over ' + t.mileage.trips + (t.mileage.trips === 1 ? ' trip' : ' trips') +
+            (t.mileage.deduction_cents !== null ? '. At ' + t.mileage.rate_cents + ' cents a mile, that\'s ' + money(t.mileage.deduction_cents) + '.' : '. Add the mileage rate in Money settings to see the amount.')"></p>
+        </div>
+      </section>
+    </div>
+  </template>
+
+  <!-- ================= DIALOGS ================= -->
+  <!-- Entry -->
+  <div x-show="entry" x-cloak class="fixed inset-0 z-30 bg-primary/30 flex items-end lg:items-center justify-center" @keydown.escape.window="entry = null" @click.self="entry = null">
+    <form @submit.prevent="saveEntry()" class="bg-surface-container-lowest w-full lg:max-w-[560px] max-h-[92vh] overflow-y-auto rounded-t-xl lg:rounded-xl p-xl flex flex-col gap-lg" role="dialog" aria-modal="true" aria-labelledby="entry-title">
+      <template x-if="entry">
+        <div class="flex flex-col gap-lg">
+          <h2 id="entry-title" class="font-headline text-headline-md" x-text="entry.id ? 'Change this entry' : 'Add ' + kindWord(entry.kind)"></h2>
+          <div class="flex gap-xs flex-wrap" role="radiogroup" aria-label="Kind">
+            <template x-for="k in [['expense', 'Expense'], ['income', 'Money in'], ['cost_of_sales', 'Product cost']]" :key="k[0]">
+              <button type="button" role="radio" :aria-checked="entry.kind === k[0]" @click="entry.kind = k[0]; entry.category = Object.keys(m.labels[k[0]])[0]"
+                      :class="entry.kind === k[0] ? 'bg-primary text-on-primary' : 'bg-surface-container-low border border-outline-variant'" class="rounded-full px-lg py-xs min-h-10 font-label text-label-md" x-text="k[1]"></button>
+            </template>
+          </div>
+          <div class="grid grid-cols-2 gap-md">
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Amount</span><input x-model="entry.amount" type="text" inputmode="decimal" placeholder="0.00" class="field" required></label>
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Date</span><input x-model="entry.on_date" type="date" class="field" required></label>
+          </div>
+          <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Category</span>
+            <select x-model="entry.category" class="field"><template x-for="(name, key) in m.labels[entry.kind]" :key="key"><option :value="key" x-text="name" :selected="key === entry.category"></option></template></select></label>
+          <label class="flex flex-col gap-xs"><span class="font-label text-label-md" x-text="entry.kind === 'income' ? 'From (optional)' : 'Paid to (optional)'"></span>
+            <input x-model="entry.vendor" type="text" class="field" :placeholder="entry.kind === 'income' ? 'Venmo from a friend, event table...' : 'USPS, Canva, Hobby Lobby...'"></label>
+          <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Business</span>
+            <select x-model="entry.business" class="field"><template x-for="(name, key) in m.labels.business" :key="key"><option :value="key" x-text="name" :selected="key === entry.business"></option></template></select></label>
+          <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Note (optional)</span><input x-model="entry.note" type="text" class="field"></label>
+          <div class="flex items-center gap-md flex-wrap">
+            <img x-show="entry.receiptPreview || entry.receipt_photo_id" :src="entry.receiptPreview || ('/api/photos/' + entry.receipt_photo_id)" alt="Receipt" class="w-20 h-20 object-cover rounded-lg border border-outline-variant">
+            <button type="button" @click="chooseReceipt()" class="font-label text-label-md text-primary underline underline-offset-2 min-h-10 inline-flex items-center gap-xs">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">photo_camera</span><span x-text="entry.receiptPreview || entry.receipt_photo_id ? 'Change receipt photo' : 'Add a receipt photo'"></span></button>
+            <a x-show="entry.receipt_photo_id && !entry.receiptPreview" :href="'/api/photos/' + entry.receipt_photo_id" target="_blank" rel="noopener" class="font-label text-label-md underline underline-offset-2">Open</a>
+          </div>
+          <p x-show="formError" x-text="formError" class="bg-pink-container text-on-pink-container rounded-xl p-md text-body-sm" role="alert"></p>
+          <div class="flex justify-between gap-sm flex-wrap">
+            <button x-show="entry.id" type="button" @click="removeEntry()" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md text-pink" x-text="entry.recurring_id ? 'Not this month' : 'Delete'"></button>
+            <span class="flex gap-sm ml-auto">
+              <button type="button" @click="entry = null" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md">Cancel</button>
+              <button type="submit" :disabled="busy" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 font-label text-label-md">Save</button>
+            </span>
+          </div>
+        </div>
+      </template>
+    </form>
+  </div>
+
+  <!-- Payout -->
+  <div x-show="payout" x-cloak class="fixed inset-0 z-30 bg-primary/30 flex items-end lg:items-center justify-center" @keydown.escape.window="payout = null" @click.self="payout = null">
+    <form @submit.prevent="savePayout()" class="bg-surface-container-lowest w-full lg:max-w-[480px] rounded-t-xl lg:rounded-xl p-xl flex flex-col gap-lg" role="dialog" aria-modal="true" aria-labelledby="payout-title">
+      <template x-if="payout">
+        <div class="flex flex-col gap-lg">
+          <h2 id="payout-title" class="font-headline text-headline-md">Add a SeneGence payout</h2>
+          <div class="grid grid-cols-2 gap-md">
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Amount</span><input x-model="payout.amount" type="text" inputmode="decimal" placeholder="0.00" class="field" required></label>
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Date paid</span><input x-model="payout.paid_on" type="date" class="field" required></label>
+          </div>
+          <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Note (optional)</span><input x-model="payout.description" type="text" placeholder="Weekly commission" class="field"></label>
+          <p x-show="formError" x-text="formError" class="bg-pink-container text-on-pink-container rounded-xl p-md text-body-sm" role="alert"></p>
+          <div class="flex justify-end gap-sm">
+            <button type="button" @click="payout = null" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md">Cancel</button>
+            <button type="submit" :disabled="busy" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 font-label text-label-md">Save payout</button>
+          </div>
+        </div>
+      </template>
+    </form>
+  </div>
+
+  <!-- PayQuicker preview -->
+  <div x-show="pq" x-cloak class="fixed inset-0 z-30 bg-primary/30 flex items-end lg:items-center justify-center" @keydown.escape.window="pq = null" @click.self="pq = null">
+    <div class="bg-surface-container-lowest w-full lg:max-w-[520px] max-h-[92vh] overflow-y-auto rounded-t-xl lg:rounded-xl p-xl flex flex-col gap-lg" role="dialog" aria-modal="true" aria-labelledby="pq-title">
+      <template x-if="pq">
+        <div class="flex flex-col gap-lg">
+          <h2 id="pq-title" class="font-headline text-headline-md" x-text="pq.done ? 'Payouts added' : 'Your PayQuicker file'"></h2>
+          <p class="text-body-md text-pretty" x-text="pq.done
+            ? 'Added ' + pq.added + (pq.added === 1 ? ' payout' : ' payouts') + ' worth ' + money(pq.total_cents) + '.'
+            : pq.would_add ? 'Ready to add ' + pq.would_add + (pq.would_add === 1 ? ' payout' : ' payouts') + ' worth ' + money(pq.total_cents) + '.' : 'There\'s nothing new to add from this file.'"></p>
+          <ul class="text-body-sm text-on-surface-variant flex flex-col gap-xs list-disc pl-lg">
+            <li x-show="pq.already_had" x-text="pq.already_had + ' already saved, so skipped'"></li>
+            <li x-show="pq.transfers_out" x-text="pq.transfers_out + ' transfers out to your bank, left out so nothing counts twice'"></li>
+            <li x-show="pq.not_completed" x-text="pq.not_completed + ' not completed (failed or cancelled)'"></li>
+            <li x-show="pq.in_closed_months" x-text="pq.in_closed_months + ' in months you closed. Reopen those months to add them.'"></li>
+            <li x-show="pq.unreadable" x-text="pq.unreadable + ' rows without a readable date or amount'"></li>
+          </ul>
+          <div x-show="!pq.done && pq.preview.length" class="flex flex-col divide-y divide-outline-variant border border-outline-variant rounded-xl">
+            <template x-for="r in pq.preview" :key="r.transaction_id">
+              <div class="p-md flex justify-between gap-md text-body-sm"><span x-text="fmtDate(r.paid_on, true) + ' · ' + (r.memo || r.description || 'Payout')"></span><span class="tabular-nums" x-text="money(r.amount_cents)"></span></div>
+            </template>
+          </div>
+          <p x-show="formError" x-text="formError" class="bg-pink-container text-on-pink-container rounded-xl p-md text-body-sm" role="alert"></p>
+          <div class="flex justify-end gap-sm">
+            <button type="button" @click="pq = null" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md" x-text="pq.done ? 'Done' : 'Cancel'"></button>
+            <button x-show="!pq.done && pq.would_add" type="button" @click="confirmPayQuicker()" :disabled="busy" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 font-label text-label-md">Add them</button>
+          </div>
+        </div>
+      </template>
+    </div>
+  </div>
+
+  <!-- Miles -->
+  <div x-show="mile" x-cloak class="fixed inset-0 z-30 bg-primary/30 flex items-end lg:items-center justify-center" @keydown.escape.window="mile = null" @click.self="mile = null">
+    <form @submit.prevent="saveMile()" class="bg-surface-container-lowest w-full lg:max-w-[480px] rounded-t-xl lg:rounded-xl p-xl flex flex-col gap-lg" role="dialog" aria-modal="true" aria-labelledby="mile-title">
+      <template x-if="mile">
+        <div class="flex flex-col gap-lg">
+          <h2 id="mile-title" class="font-headline text-headline-md">Add business miles</h2>
+          <div class="grid grid-cols-2 gap-md">
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Miles</span><input x-model="mile.miles" type="text" inputmode="decimal" placeholder="12.5" class="field" required></label>
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Date</span><input x-model="mile.driven_on" type="date" class="field" required></label>
+          </div>
+          <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Where and why</span><input x-model="mile.purpose" type="text" placeholder="Post office, shipping orders" class="field" required></label>
+          <p x-show="formError" x-text="formError" class="bg-pink-container text-on-pink-container rounded-xl p-md text-body-sm" role="alert"></p>
+          <div class="flex justify-end gap-sm">
+            <button type="button" @click="mile = null" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md">Cancel</button>
+            <button type="submit" :disabled="busy" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 font-label text-label-md">Save miles</button>
+          </div>
+        </div>
+      </template>
+    </form>
+  </div>
+
+  <!-- Settings -->
+  <div x-show="st" x-cloak class="fixed inset-0 z-30 bg-primary/30 flex items-end lg:items-center justify-center" @keydown.escape.window="st = null" @click.self="st = null">
+    <form @submit.prevent="saveSettings()" class="bg-surface-container-lowest w-full lg:max-w-[600px] max-h-[92vh] overflow-y-auto rounded-t-xl lg:rounded-xl p-xl flex flex-col gap-lg" role="dialog" aria-modal="true" aria-labelledby="st-title">
+      <template x-if="st">
+        <div class="flex flex-col gap-lg">
+          <h2 id="st-title" class="font-headline text-headline-md">Money settings</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-md">
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Square fee estimate (%)</span><input x-model="st.fee" type="text" inputmode="decimal" class="field"></label>
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Mileage rate (cents a mile)</span><input x-model="st.rate" type="text" inputmode="decimal" placeholder="70" class="field"></label>
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Yearly profit goal</span><input x-model="st.goal" type="text" inputmode="decimal" placeholder="Optional" class="field"></label>
+          </div>
+          <p class="text-body-sm text-on-surface-variant text-pretty">The fee estimate is only used until Square reports the real fee, about two hours after a payment. Check the mileage rate with your tax preparer each year.</p>
+
+          <div class="flex flex-col gap-sm">
+            <span class="font-title text-title-md">Subscriptions</span>
+            <p class="text-body-sm text-on-surface-variant">These fill in each month on their own. Changes apply to months you haven't opened yet.</p>
+            <template x-for="(r, i) in st.subs" :key="r.key">
+              <div class="border border-outline-variant rounded-xl p-md flex flex-col gap-sm" :class="r.active ? '' : 'opacity-60'">
+                <div class="grid grid-cols-[1fr_96px_64px] gap-sm">
+                  <input x-model="r.name" type="text" placeholder="Canva" class="field" :aria-label="'Subscription ' + (i + 1) + ' name'">
+                  <input x-model="r.amount" type="text" inputmode="decimal" placeholder="0.00" class="field" :aria-label="'Subscription ' + (i + 1) + ' amount'">
+                  <input x-model="r.day" type="number" min="1" max="31" class="field" :aria-label="'Subscription ' + (i + 1) + ' day of month'">
+                </div>
+                <div class="flex items-center gap-sm flex-wrap">
+                  <select x-model="r.business" class="field w-auto" :aria-label="'Subscription ' + (i + 1) + ' business'"><template x-for="(name, key) in m.labels.business" :key="key"><option :value="key" x-text="name" :selected="key === r.business"></option></template></select>
+                  <label class="flex items-center gap-xs text-body-sm"><span>Starts</span><input x-model="r.starts_on" type="date" class="field w-auto"></label>
+                  <label class="flex items-center gap-xs text-body-sm"><input type="checkbox" x-model="r.active" class="w-5 h-5">On</label>
+                  <button type="button" @click="st.subs.splice(i, 1)" class="ml-auto w-10 h-10 rounded-full hover:bg-surface-container flex items-center justify-center" aria-label="Remove subscription"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span></button>
+                </div>
+              </div>
+            </template>
+            <button type="button" @click="st.subs.push({ key: Math.random(), name: '', amount: '', day: 1, business: 'shared', starts_on: m.month + '-01', active: true })" class="self-start font-label text-label-md text-primary underline underline-offset-2 min-h-10">Add a subscription</button>
+          </div>
+          <p x-show="formError" x-text="formError" class="bg-pink-container text-on-pink-container rounded-xl p-md text-body-sm" role="alert"></p>
+          <div class="flex justify-end gap-sm">
+            <button type="button" @click="st = null" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md">Cancel</button>
+            <button type="submit" :disabled="busy" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 font-label text-label-md">Save settings</button>
+          </div>
+        </div>
+      </template>
+    </form>
+  </div>
+</main>
+
+<script>
+  function moneyPage() {
+    return {
+      tab: "month", m: null, y: null, t: null, error: "", busy: false, formError: "",
+      month: query("month") || "", year: Number(query("year")) || 0,
+      notes: "", stock: "", entry: null, payout: null, pq: null, pqText: "", mile: null, st: null,
+      async init() {
+        const want = query("tab");
+        await this.loadMonth();
+        if (want === "year" || want === "tax") this.show(want);
+      },
+      show(tab) {
+        this.tab = tab;
+        const u = new URL(location.href);
+        u.searchParams.set("tab", tab);
+        history.replaceState(null, "", u);
+        if (tab === "month") this.loadMonth();
+        if (tab === "year") this.loadYear();
+        if (tab === "tax") this.loadTax();
+      },
+      async loadMonth() {
+        try {
+          const m = await api(`/money/month${this.month ? "?month=" + this.month : ""}`);
+          this.m = m; this.month = m.month; this.error = "";
+          if (!this.year) this.year = Number(m.today.slice(0, 4));
+          this.notes = m.notes || ""; this.stock = m.stock_on_hand_cents != null ? toDollars(m.stock_on_hand_cents) || "0" : "";
+        } catch (e) { this.error = e.message; }
+      },
+      async loadYear() {
+        try { this.y = await api(`/money/year?year=${this.year}`); this.error = ""; } catch (e) { this.error = e.message; }
+      },
+      async loadTax() {
+        try { this.t = await api(`/money/tax?year=${this.year}`); this.error = ""; } catch (e) { this.error = e.message; }
+      },
+      goMonth(by) {
+        const [yy, mm] = this.m.month.split("-").map(Number);
+        const t = yy * 12 + (mm - 1) + by;
+        this.month = `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
+        history.replaceState(null, "", `?month=${this.month}`);
+        this.loadMonth();
+      },
+      goYear(by) {
+        this.year += by;
+        const u = new URL(location.href);
+        u.searchParams.set("year", this.year);
+        history.replaceState(null, "", u);
+        this.tab === "year" ? this.loadYear() : this.loadTax();
+      },
+      defaultDate() { return this.m.month === this.m.today.slice(0, 7) ? this.m.today : this.m.month + "-01"; },
+      toConfirm() { return this.m.entries.filter((e) => e.confirmed === 0); },
+      shownEntries() { return this.m.entries.filter((e) => e.confirmed >= 0); },
+      label(e) { return (this.m.labels[e.kind] || {})[e.category] || e.category; },
+      kindWord(k) { return k === "income" ? "money in" : k === "cost_of_sales" ? "a product cost" : "an expense"; },
+      kindStyle(k) { return k === "income" ? "bg-teal-container text-on-teal-container" : k === "cost_of_sales" ? "bg-amber-container text-on-amber-container" : "bg-sky-container text-on-sky-container"; },
+      milesThisMonth() { return (this.m.mileage.reduce((t, r) => t + r.miles_x10, 0) / 10).toLocaleString("en-US"); },
+      barPct(net) {
+        const all = [...this.y.months, ...this.y.last_year].map((r) => Math.abs(r.net));
+        const top = Math.max(1, ...all);
+        return net ? Math.max(2, Math.round((Math.abs(net) / top) * 100)) : 0;
+      },
+      taxSections() {
+        const out = [];
+        for (const l of this.t.lines) {
+          let s = out.find((x) => x.name === l.section);
+          if (!s) out.push((s = { name: l.section, lines: [] }));
+          s.lines.push(l);
+        }
+        return out;
+      },
+      async act(fn, after = () => this.loadMonth()) {
+        this.busy = true; this.formError = "";
+        try { await fn(); await after(); return true; } catch (e) { this.formError = e.message; this.error = this.entry || this.payout || this.mile || this.st || this.pq ? "" : e.message; return false; }
+        finally { this.busy = false; }
+      },
+
+      // Entries
+      newEntry(kind) {
+        this.formError = "";
+        this.entry = { kind, on_date: this.defaultDate(), amount: "", category: kind === "expense" ? "shipping" : Object.keys(this.m.labels[kind])[0], vendor: "", business: kind === "cost_of_sales" ? "red_aspen" : "senegence", note: "", receiptPreview: "" };
+      },
+      editEntry(e) {
+        this.formError = "";
+        this.entry = { ...e, amount: toDollars(e.amount_cents), vendor: e.vendor || "", note: e.note || "", receiptPreview: "" };
+      },
+      async chooseReceipt() {
+        try { const d = await pickReceipt(); if (d) this.entry.receiptPreview = d; } catch (e) { this.formError = e.message; }
+      },
+      async saveEntry() {
+        const e = this.entry;
+        const body = { kind: e.kind, on_date: e.on_date, category: e.category, amount_cents: toCents(e.amount), vendor: e.vendor, business: e.business, note: e.note };
+        const ok = await this.act(async () => {
+          const id = e.id || (await api("/money/entries", { method: "POST", body })).id;
+          if (e.id) await api(`/money/entries/${e.id}`, { method: "PUT", body });
+          if (e.receiptPreview) await api(`/money/entries/${id}/receipt`, { method: "PUT", body: { data: e.receiptPreview } });
+        });
+        if (ok) { this.entry = null; toast("Saved."); }
+      },
+      async removeEntry() {
+        const e = this.entry;
+        if (await this.act(() => api(`/money/entries/${e.id}`, { method: "DELETE" }))) { this.entry = null; toast(e.recurring_id ? "Left out for this month." : "Deleted."); }
+      },
+      async confirmSub(e, skip) {
+        await this.act(() => api(`/money/entries/${e.id}/confirm`, { method: "POST", body: { skip } }));
+      },
+
+      // Payouts
+      async savePayout() {
+        const p = this.payout;
+        if (await this.act(() => api("/money/payouts", { method: "POST", body: { paid_on: p.paid_on, amount_cents: toCents(p.amount), description: p.description } }))) { this.payout = null; toast("Payout saved."); }
+      },
+      async removePayout(p) {
+        await this.act(() => api(`/money/payouts/${p.id}`, { method: "DELETE" }));
+      },
+      async importPayQuicker() {
+        const text = await pickTextFile();
+        if (!text) return;
+        this.pqText = text; this.formError = "";
+        try { this.pq = await api("/money/payouts/import", { method: "POST", body: { csv: text, dry_run: true } }); }
+        catch (e) { this.error = e.message; }
+      },
+      async confirmPayQuicker() {
+        let r;
+        if (await this.act(async () => { r = await api("/money/payouts/import", { method: "POST", body: { csv: this.pqText } }); })) this.pq = { ...r, done: true, preview: [] };
+      },
+
+      // Miles
+      async saveMile() {
+        const r = this.mile;
+        if (await this.act(() => api("/money/mileage", { method: "POST", body: { driven_on: r.driven_on, miles: parseFloat(String(r.miles).replace(/,/g, "")), purpose: r.purpose } }))) { this.mile = null; toast("Miles saved."); }
+      },
+      async removeMile(r) { await this.act(() => api(`/money/mileage/${r.id}`, { method: "DELETE" })); },
+
+      // Month
+      async saveMonth() {
+        if (await this.act(() => api(`/money/months/${this.m.month}`, { method: "PUT", body: { notes: this.notes, stock_on_hand_cents: this.stock === "" ? null : toCents(this.stock) } }))) toast("Saved.");
+      },
+      async closeMonth() {
+        if (await this.act(() => api(`/money/months/${this.m.month}/close`, { method: "POST" }))) toast(`${fmtMonthLong(this.m.month)} is closed.`);
+      },
+      async reopenMonth() {
+        if (await this.act(() => api(`/money/months/${this.m.month}/reopen`, { method: "POST" }))) toast("Reopened. Close it again when you're done.");
+      },
+
+      // Settings
+      openSettings() {
+        if (!this.m) return;
+        const s = this.m.settings;
+        this.formError = "";
+        this.st = {
+          fee: String(s.square_fee_bp / 100), rate: s.mileage_rate_cents != null ? String(s.mileage_rate_cents) : "",
+          goal: s.profit_goal_cents ? toDollars(s.profit_goal_cents) : "",
+          subs: this.m.recurring.map((r) => ({ key: r.id, id: r.id, name: r.name, amount: toDollars(r.amount_cents), day: r.day_of_month, business: r.business, starts_on: r.starts_on, active: !!r.active })),
+        };
+      },
+      async saveSettings() {
+        const st = this.st;
+        const ok = await this.act(async () => {
+          await api("/money/settings", { method: "PUT", body: { square_fee_pct: st.fee, mileage_rate_cents: st.rate, profit_goal_cents: st.goal === "" ? null : toCents(st.goal) } });
+          const keep = new Set(st.subs.filter((r) => r.id).map((r) => r.id));
+          for (const old of this.m.recurring) if (!keep.has(old.id)) await api(`/money/recurring/${old.id}`, { method: "DELETE" });
+          for (const r of st.subs) {
+            if (!r.name.trim() && !r.amount) continue;
+            const body = { name: r.name, amount_cents: toCents(r.amount), day_of_month: Number(r.day) || 1, business: r.business, starts_on: r.starts_on, active: r.active, category: "subscriptions" };
+            if (r.id) await api(`/money/recurring/${r.id}`, { method: "PUT", body });
+            else await api("/money/recurring", { method: "POST", body });
+          }
+        }, async () => { await this.loadMonth(); if (this.tab === "year") await this.loadYear(); if (this.tab === "tax") await this.loadTax(); });
+        if (ok) { this.st = null; toast("Settings saved."); }
+      },
+    };
+  }
+</script>

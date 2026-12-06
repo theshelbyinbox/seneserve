@@ -295,13 +295,13 @@ export async function saveOrder(ctx: Ctx, s: Settings, body: OrderIn, opts: Save
 
   const tierCents = Number(body.gift_tier_cents);
   if (body.gift_tier_cents !== null && body.gift_tier_cents !== undefined && Number.isFinite(tierCents)) {
-    const tier = await ctx.db.first<{ min_cents: number; gift: string }>(
-      "SELECT min_cents, gift FROM gift_tiers WHERE distributor_id = ?1 AND min_cents = ?2", tierCents,
+    const tier = await ctx.db.first<{ min_cents: number; gift: string; cost_cents: number | null }>(
+      "SELECT min_cents, gift, cost_cents FROM gift_tiers WHERE distributor_id = ?1 AND min_cents = ?2", tierCents,
     );
     if (!tier) throw new HttpError(400, "That gift tier isn't set up.");
     st.push(ctx.db.prepare(
-      "INSERT INTO gift_awards (distributor_id, id, order_id, customer_id, tier_cents, gift) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-      newId(), orderId, customer.id, tier.min_cents, tier.gift,
+      "INSERT INTO gift_awards (distributor_id, id, order_id, customer_id, tier_cents, gift, cost_cents) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+      newId(), orderId, customer.id, tier.min_cents, tier.gift, tier.cost_cents,
     ));
   }
 

@@ -245,6 +245,50 @@ window.pickPhoto = () => new Promise((resolve, reject) => {
   input.click();
 });
 
+/**
+ * A receipt photo: keeps the whole picture, shrinks the long side to 1400 px and lowers the quality
+ * until it's small enough to save. Resolves to a JPEG data URL, or null if she cancels.
+ */
+window.pickReceipt = () => new Promise((resolve, reject) => {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "image/*";
+  input.addEventListener("change", async () => {
+    const file = input.files && input.files[0];
+    if (!file) return resolve(null);
+    try {
+      const bitmap = await createImageBitmap(file);
+      let long = 1400, quality = 0.75, url = "";
+      for (let i = 0; i < 6; i++) {
+        const scale = Math.min(1, long / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(bitmap.width * scale);
+        canvas.height = Math.round(bitmap.height * scale);
+        canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        url = canvas.toDataURL("image/jpeg", quality);
+        if (url.length * 0.75 < 430000) break;
+        long = Math.round(long * 0.8); quality = Math.max(0.5, quality - 0.05);
+      }
+      resolve(url);
+    } catch {
+      reject(new Error("That photo couldn't be opened. Please try a JPEG or PNG."));
+    }
+  });
+  input.click();
+});
+
+/** Lets her choose a text file (CSV). Resolves to its text, or null if she cancels. */
+window.pickTextFile = (accept = ".csv,text/csv") => new Promise((resolve) => {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = accept;
+  input.addEventListener("change", async () => {
+    const file = input.files && input.files[0];
+    resolve(file ? await file.text() : null);
+  });
+  input.click();
+});
+
 /** Which view a page opens in: ?view= first, then the one she used last on this device. */
 window.savedView = (page, allowed, fallback) => {
   const fromUrl = query("view");

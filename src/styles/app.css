@@ -142,3 +142,11 @@
   &::placeholder { color: var(--color-on-surface-variant); }
   &:focus { border-color: var(--color-primary); outline: none; box-shadow: none; }
 }
+
+/* Printing (the Money page's tax summary): just the page, no menus. */
+@media print {
+  aside, nav, .no-print { display: none !important; }
+  body { background: #fff; }
+  .lg\:pl-64 { padding-left: 0 !important; }
+  .pb-28 { padding-bottom: 0 !important; }
+}

@@ -5,16 +5,16 @@ import { newId } from "./db";
 
 const MAX_BYTES = 300_000;
 
-function parseImage(data: unknown) {
+function parseImage(data: unknown, maxBytes = MAX_BYTES) {
   const m = typeof data === "string" ? data.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/) : null;
   if (!m) throw new HttpError(400, "That photo didn't come through. Please try another one.");
-  if (m[2].length * 0.75 > MAX_BYTES) throw new HttpError(400, "That photo is too big. Please try another one.");
+  if (m[2].length * 0.75 > maxBytes) throw new HttpError(400, "That photo is too big. Please try another one.");
   return { type: m[1], base64: m[2] };
 }
 
 /** Saves the new photo, removes the old one, and returns the new URL. */
-async function replacePhoto(ctx: Ctx, oldUrl: string | null, data: unknown, setUrl: (url: string) => D1PreparedStatement) {
-  const img = parseImage(data);
+export async function replacePhoto(ctx: Ctx, oldUrl: string | null, data: unknown, setUrl: (url: string) => D1PreparedStatement, maxBytes = MAX_BYTES) {
+  const img = parseImage(data, maxBytes);
   const id = newId();
   const url = `/api/photos/${id}`;
   const st = [
@@ -27,7 +27,7 @@ async function replacePhoto(ctx: Ctx, oldUrl: string | null, data: unknown, setU
   return url;
 }
 
-async function removePhoto(ctx: Ctx, oldUrl: string | null, clear: D1PreparedStatement) {
+export async function removePhoto(ctx: Ctx, oldUrl: string | null, clear: D1PreparedStatement) {
   const old = oldUrl?.match(/^\/api\/photos\/([\w-]+)$/)?.[1];
   const st = [clear];
   if (old) st.push(ctx.db.prepare("DELETE FROM photos WHERE distributor_id = ?1 AND id = ?2", old));
