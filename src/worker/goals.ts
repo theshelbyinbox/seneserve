@@ -45,8 +45,8 @@ async function monthPv(ctx: Ctx, from: string, to: string): Promise<Map<string, 
         WHERE distributor_id = ?1 AND week_start BETWEEN ?2 AND ?3 GROUP BY m`,
       `${from}-01`, lastDay(to),
     ),
-    ctx.db.all<{ month: string; official_pv_x100: number | null }>(
-      "SELECT month, official_pv_x100 FROM months WHERE distributor_id = ?1 AND month BETWEEN ?2 AND ?3", from, to,
+    ctx.db.all<{ month: string; official_pv_x100: number | null; hist_pv_x100: number | null }>(
+      "SELECT month, official_pv_x100, hist_pv_x100 FROM months WHERE distributor_id = ?1 AND month BETWEEN ?2 AND ?3", from, to,
     ),
   ]);
   const out = new Map<string, MonthPv>();
@@ -57,11 +57,17 @@ async function monthPv(ctx: Ctx, from: string, to: string): Promise<Map<string, 
   };
   for (const r of orders) get(r.m).orders_x100 = r.pv ?? 0;
   for (const r of weeks) get(r.m).website_x100 = r.pv ?? 0;
-  for (const r of official) get(r.month).official_x100 = r.official_pv_x100;
+  const hist = new Map<string, number>();
+  for (const r of official) {
+    get(r.month).official_x100 = r.official_pv_x100;
+    if (r.hist_pv_x100) hist.set(r.month, r.hist_pv_x100);
+  }
   for (const r of out.values()) {
     r.computed_x100 = r.orders_x100 + r.website_x100;
     r.pv_x100 = r.official_x100 ?? r.computed_x100;
   }
+  // Old months from her spreadsheets, when nothing here covers them.
+  for (const [m, pv] of hist) { const r = get(m); if (r.official_x100 === null && r.computed_x100 === 0) r.pv_x100 = pv; }
   return out;
 }
 const pvOf = (map: Map<string, MonthPv>, m: string) => map.get(m)?.pv_x100 ?? 0;

@@ -134,7 +134,7 @@ route("GET", "/api/settings", async (ctx) => {
   const s = await loadSettings(ctx);
   const [profile, tiers, templates, square] = await Promise.all([
     ctx.db.first("SELECT display_name, business_name, timezone FROM distributors WHERE id = ?1"),
-    ctx.db.all("SELECT min_cents, gift FROM gift_tiers WHERE distributor_id = ?1 ORDER BY min_cents"),
+    ctx.db.all("SELECT min_cents, gift, cost_cents FROM gift_tiers WHERE distributor_id = ?1 ORDER BY min_cents"),
     loadTemplates(ctx),
     ctx.db.first("SELECT 1 AS yes FROM square_connections WHERE distributor_id = ?1"),
   ]);
@@ -157,7 +157,7 @@ type RulesIn = {
 route("PUT", "/api/settings", async (ctx) => {
   const body = await readJson<{
     profile?: { display_name?: string; business_name?: string; timezone?: string };
-    rules?: Partial<RulesIn>; tiers?: { min_cents?: number; gift?: string }[]; templates?: Record<string, string>;
+    rules?: Partial<RulesIn>; tiers?: { min_cents?: number; gift?: string; cost_cents?: number | null }[]; templates?: Record<string, string>;
   }>(ctx.request);
   const st: D1PreparedStatement[] = [];
 
@@ -191,7 +191,8 @@ route("PUT", "/api/settings", async (ctx) => {
 
   if (body.tiers) {
     const tiers = body.tiers
-      .map((t) => ({ cents: Math.round(Number(t.min_cents)), gift: text(t.gift, 200) }))
+      .map((t) => ({ cents: Math.round(Number(t.min_cents)), gift: text(t.gift, 200),
+                     cost: t.cost_cents === null || t.cost_cents === undefined || String(t.cost_cents) === "" ? null : Math.round(Number(t.cost_cents)) }))
       .filter((t) => t.gift || t.cents);
     if (tiers.length > 8) throw new HttpError(400, "Please keep it to 8 gift tiers.");
     const seen = new Set<number>();
@@ -199,11 +200,12 @@ route("PUT", "/api/settings", async (ctx) => {
       if (!Number.isFinite(t.cents) || t.cents <= 0 || t.cents > 10_000_00) throw new HttpError(400, "Each gift tier needs an amount.");
       if (!t.gift) throw new HttpError(400, "Each gift tier needs a gift.");
       if (seen.has(t.cents)) throw new HttpError(400, "Two gift tiers have the same amount.");
+      if (t.cost !== null && (!Number.isFinite(t.cost) || t.cost < 0 || t.cost > 10_000_00)) throw new HttpError(400, "Please check what each gift costs you.");
       seen.add(t.cents);
     }
     st.push(ctx.db.prepare("DELETE FROM gift_tiers WHERE distributor_id = ?1"));
     for (const t of tiers) {
-      st.push(ctx.db.prepare("INSERT INTO gift_tiers (distributor_id, id, min_cents, gift) VALUES (?1, ?2, ?3, ?4)", newId(), t.cents, t.gift));
+      st.push(ctx.db.prepare("INSERT INTO gift_tiers (distributor_id, id, min_cents, gift, cost_cents) VALUES (?1, ?2, ?3, ?4, ?5)", newId(), t.cents, t.gift, t.cost));
     }
   }
 

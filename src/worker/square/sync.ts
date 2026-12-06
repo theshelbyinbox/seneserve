@@ -10,13 +10,15 @@ import { saveOrder, type LineIn } from "../orders";
 import { guessCategory } from "../catalog";
 import { Square, cents } from "./client";
 
-export const RESOURCES = ["customers", "catalog", "orders", "invoices"] as const;
+export const RESOURCES = ["customers", "catalog", "orders", "invoices", "fees"] as const;
 export type Resource = (typeof RESOURCES)[number];
 
 const CUSTOMERS_PER_STEP = 40;
 const ITEMS_PER_STEP = 8;
 const ORDERS_PER_STEP = 3;
 const INVOICES_PER_STEP = 10;
+const PAYMENTS_PER_STEP = 40;
+const FEE_LOOKBACK_MS = 3 * 86_400_000;  // Square fills in a fee about 2 hours after the payment
 
 interface RunState { c: string | null; since: string | null; started: string }
 interface StepResult { resource: Resource; done: boolean; count: number; skipped: number }
@@ -341,7 +343,38 @@ async function stepInvoices(ctx: Ctx, sq: Square, s: Settings, run: RunState) {
   return { next: open.length === INVOICES_PER_STEP ? open[open.length - 1].id : null, count, skipped: 0 };
 }
 
-const STEPS = { customers: stepCustomers, catalog: stepCatalog, orders: stepOrders, invoices: stepInvoices };
+// ---------- fees: what Square kept from each payment, for the Money page ----------
+// Square lists the fee on the payment (never on the order) as processing_fee: [{ amount_money, type, effective_at }],
+// one INITIAL entry plus any later ADJUSTMENT entries, so they're added up.
+
+interface SqPayment { id: string; order_id?: string; status?: string; processing_fee?: { amount_money?: { amount?: number } }[] }
+
+async function stepFees(ctx: Ctx, sq: Square, s: Settings, run: RunState) {
+  // ListPayments filters on when the payment was made, so look back a few days for fees filled in since.
+  if (!run.c) {
+    run.since = run.since ? new Date(Date.parse(run.since) + OVERLAP_MS - FEE_LOOKBACK_MS).toISOString()
+                          : `${addDays(s.today, -365)}T00:00:00Z`;
+  }
+  const q = new URLSearchParams({ sort_order: "ASC", limit: String(PAYMENTS_PER_STEP) });
+  if (run.since) q.set("begin_time", run.since);
+  if (sq.locationId) q.set("location_id", sq.locationId);
+  if (run.c) q.set("cursor", run.c);
+  const page = await sq.call<{ payments?: SqPayment[]; cursor?: string }>("GET", `/v2/payments?${q}`);
+  const fees = new Map<string, number>();
+  for (const p of page.payments ?? []) {
+    if (!p.order_id || p.status !== "COMPLETED" || !p.processing_fee?.length) continue;
+    const fee = p.processing_fee.reduce((t, f) => t + (Number(f.amount_money?.amount) || 0), 0);
+    fees.set(p.order_id, (fees.get(p.order_id) ?? 0) + fee);
+  }
+  if (fees.size) {
+    await ctx.db.batch([...fees].map(([orderId, fee]) => ctx.db.prepare(
+      "UPDATE orders SET square_fee_cents = ?3 WHERE distributor_id = ?1 AND square_order_id = ?2", orderId, fee,
+    )));
+  }
+  return { next: page.cursor ?? null, count: fees.size, skipped: 0 };
+}
+
+const STEPS = { customers: stepCustomers, catalog: stepCatalog, orders: stepOrders, invoices: stepInvoices, fees: stepFees };
 
 /** Runs one page of one part of the sync and remembers where it got to. */
 export async function syncStep(ctx: Ctx, resource: Resource): Promise<StepResult> {

@@ -219,7 +219,7 @@
       filename: "", orders: [], unmatched: [], skippedRows: { refund: 0, noCustomer: 0, other: 0 },
       done: 0, totals: {}, problems: [],
       sq: { ready: false, environment: "sandbox", connection: null, resources: [] }, sqLoaded: false, sqNotice: "", syncing: false, confirmOff: false, showSetup: false,
-      LABELS: { customers: "Customers", catalog: "Products", orders: "Sales", invoices: "Invoice payments" },
+      LABELS: { customers: "Customers", catalog: "Products", orders: "Sales", invoices: "Invoice payments", fees: "Square fees" },
       get sqLine() {
         if (!this.sqLoaded) return "Checking...";
         const c = this.sq.connection;
@@ -260,7 +260,7 @@
         this.syncing = true; this.sqNotice = "";
         const got = {};
         try {
-          for (const resource of ["customers", "catalog", "orders", "invoices"]) {
+          for (const resource of ["customers", "catalog", "orders", "invoices", "fees"]) {
             got[resource] = 0;
             for (let i = 0; i < 400; i++) {
               const r = await api("/square/sync", { method: "POST", body: { resource } });
@@ -274,6 +274,7 @@
           if (got.catalog) bits.push(this.plural(got.catalog, "product"));
           if (got.orders) bits.push(this.plural(got.orders, "sale"));
           if (got.invoices) bits.push(this.plural(got.invoices, "invoice") + " marked paid");
+          if (got.fees) bits.push(this.plural(got.fees, "Square fee"));
           this.sqNotice = bits.length ? `All caught up: ${bits.join(", ")} updated.` : "All caught up. Nothing new from Square.";
         } catch (e) { this.sqNotice = e.message; }
         this.syncing = false;

@@ -29,6 +29,10 @@ const TABLES: [name: string, sql: string][] = [
   ["first_line_pv", "SELECT * FROM first_line_pv WHERE distributor_id = ?1 ORDER BY month"],
   ["trips", "SELECT * FROM trips WHERE distributor_id = ?1"],
   ["trip_options", "SELECT * FROM trip_options WHERE distributor_id = ?1"],
+  ["payouts", "SELECT * FROM payouts WHERE distributor_id = ?1 ORDER BY paid_on"],
+  ["money_entries", "SELECT * FROM money_entries WHERE distributor_id = ?1 ORDER BY on_date"],
+  ["recurring_expenses", "SELECT * FROM recurring_expenses WHERE distributor_id = ?1"],
+  ["mileage", "SELECT * FROM mileage WHERE distributor_id = ?1 ORDER BY driven_on"],
   ["imports", "SELECT * FROM imports WHERE distributor_id = ?1 ORDER BY created_at"],
 ];
 

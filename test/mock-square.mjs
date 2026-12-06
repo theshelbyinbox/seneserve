@@ -76,6 +76,7 @@ http.createServer(async (req, res) => {
   // when it was made, publish needs that contact, and a repeated idempotency key replays the first answer.
   if (body.idempotency_key && replays.has(body.idempotency_key)) { const [c, d] = replays.get(body.idempotency_key); return send(c, d); }
   const remember = (c, d) => { if (body.idempotency_key) replays.set(body.idempotency_key, [c, d]); return send(c, d); };
+  if (p === "/v2/payments" && req.method === "GET") return send(200, { payments: [] });
   if (p === "/v2/invoices/search") return send(200, { invoices: [...invoices.values()] });
   if (p === "/v2/invoices" && req.method === "POST") {
     if ((orderState.get(body.invoice.order_id) ?? "OPEN") !== "OPEN") {
