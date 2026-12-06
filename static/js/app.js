@@ -145,8 +145,8 @@ window.fmtMonthYear = (iso) => (iso ? `${MONTHS[Number(iso.slice(5, 7)) - 1]} ${
 window.fmtBirthday = (md) => (md ? `${MONTHS[Number(md.slice(0, 2)) - 1]} ${Number(md.slice(3, 5))}` : "");
 
 window.fullName = (c) => [c.first_name, c.last_name].filter(Boolean).join(" ");
-/** "Claire Miller" -> "Claire M." for lists */
-window.shortName = (c) => (c.last_name ? `${c.first_name} ${c.last_name[0]}.` : c.first_name);
+/** Full names everywhere, so the same person reads the same on every screen. */
+window.shortName = (c) => fullName(c);
 
 /** Where an order is on its way to her. */
 const STEP_STYLE = {

@@ -20,7 +20,7 @@
           <h2 class="font-headline text-headline-md">Ready to share</h2>
           <span class="font-label text-label-md text-on-surface-variant" x-text="ready.length === 1 ? '1 customer' : ready.length + ' customers'"></span>
         </div>
-        <template x-for="(r, i) in ready" :key="r.id">
+        <template x-for="(r, i) in ready.slice(0, readyShown)" :key="r.id">
           <article :class="tint(i).card" class="border rounded-xl p-lg flex flex-col gap-md">
             <div class="flex items-start justify-between gap-md">
               <a :href="'/customer?id=' + r.customer_id" class="flex items-center gap-md min-w-0 hover:opacity-80">
@@ -40,6 +40,9 @@
             </div>
           </article>
         </template>
+        <button x-show="ready.length > readyShown" type="button" @click="readyShown += 8"
+                class="self-center bg-surface-container-lowest border border-outline-variant rounded-full px-xl py-sm min-h-11 font-label text-label-md hover:border-primary"
+                x-text="'Show more (' + (ready.length - readyShown) + ' left)'"></button>
         <p x-show="loaded && !ready.length" class="bg-surface-container-low border border-outline-variant rounded-xl p-lg text-body-md text-on-surface-variant">No new rewards right now. When someone reaches <span x-text="rule.needed"></span> items, she'll show up here.</p>
       </section>
 
@@ -77,7 +80,7 @@
       <section class="flex flex-col gap-md">
         <h2 class="font-headline text-headline-md">Used &amp; Archive</h2>
         <div x-show="past.length" class="bg-pink-container/65 border border-pink/25 rounded-xl divide-y divide-outline-variant">
-          <template x-for="r in past" :key="r.id">
+          <template x-for="r in past.slice(0, pastShown)" :key="r.id">
             <div class="p-lg flex items-center justify-between gap-md">
               <a :href="'/customer?id=' + r.customer_id" class="min-w-0 hover:opacity-80">
                 <span class="block font-title text-title-md truncate" x-text="shortName(r)"></span>
@@ -91,6 +94,9 @@
             </div>
           </template>
         </div>
+        <button x-show="past.length > pastShown" type="button" @click="pastShown += 10"
+                class="self-center bg-surface-container-lowest border border-outline-variant rounded-full px-xl py-sm min-h-11 font-label text-label-md hover:border-primary"
+                x-text="'Show more (' + (past.length - pastShown) + ' left)'"></button>
         <p x-show="loaded && !past.length" class="text-body-sm text-on-surface-variant">Used and expired rewards will be kept here.</p>
       </section>
     </div>
@@ -99,7 +105,7 @@
 <script>
   function clubPage() {
     return {
-      ready: [], notified: [], expiring: [], past: [], today: "", rule: { needed: 10, pct: 30, months: 2 }, loaded: false, error: "",
+      ready: [], notified: [], expiring: [], past: [], readyShown: 8, pastShown: 10, today: "", rule: { needed: 10, pct: 30, months: 2 }, loaded: false, error: "",
       async load() {
         try { Object.assign(this, await api("/club"), { error: "" }); } catch (e) { this.error = e.message; }
         this.loaded = true;
