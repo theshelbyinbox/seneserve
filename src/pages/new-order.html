@@ -61,6 +61,21 @@
 
     <!-- Step 2: products -->
     <section x-show="step === 2" class="flex flex-col gap-lg">
+      <!-- Her reward, one tap away while she picks products (also on the next step) -->
+      <label x-show="reward" x-cloak class="bg-pink-container/70 border border-pink/30 rounded-xl px-lg py-md flex items-center justify-between gap-md cursor-pointer">
+        <span class="flex items-center gap-md min-w-0">
+          <span class="material-symbols-outlined icon-filled text-on-pink-container" aria-hidden="true">favorite</span>
+          <span class="flex flex-col min-w-0">
+            <span class="font-title text-title-md" x-text="'Apply ' + (customer ? customer.first_name + '\'s ' : 'her ') + setup.club.pct + '% reward'"></span>
+            <span class="text-body-sm text-on-surface-variant" x-text="reward ? (useReward && lines.length ? 'Saves ' + money(rewardSavings()) + ' · ' : '') + 'Expires ' + fmtDate(reward.expires_on, true) : ''"></span>
+          </span>
+        </span>
+        <span class="relative inline-flex shrink-0">
+          <input type="checkbox" x-model="useReward" class="peer sr-only">
+          <span class="w-11 h-6 rounded-full bg-surface-container-high peer-checked:bg-pink transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-primary"></span>
+          <span class="absolute left-0.5 top-0.5 w-5 h-5 rounded-full bg-surface-container-lowest shadow transition-transform peer-checked:translate-x-5"></span>
+        </span>
+      </label>
       <div class="flex gap-sm overflow-x-auto -mx-lg px-lg lg:mx-0 lg:px-0 pb-xs" role="group" aria-label="Category">
         <template x-for="c in usedCategories()" :key="c">
           <button type="button" @click="cat = c; groupKey = ''; productId = ''" :aria-pressed="cat === c"

@@ -106,7 +106,13 @@
           </template>
         </ol>
         <div class="flex flex-col sm:flex-row gap-sm">
-          <button x-show="nextIndex() >= 0" type="button" @click="step(steps[nextIndex()].key)" :disabled="busy"
+          <!-- While the invoice card above can make the invoice, it moves this step on its own; marking it by hand is
+               only for an invoice sent another way. -->
+          <button x-show="nextIndex() >= 0 && invoiceCardLeads()" type="button" @click="step(steps[nextIndex()].key)" :disabled="busy"
+                  class="rounded-full px-md py-sm min-h-11 inline-flex items-center justify-center font-label text-label-md text-primary underline underline-offset-4">
+            Sent the invoice another way? Mark as Invoiced
+          </button>
+          <button x-show="nextIndex() >= 0 && !invoiceCardLeads()" type="button" @click="step(steps[nextIndex()].key)" :disabled="busy"
                   class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-12 inline-flex items-center justify-center gap-xs">
             <span class="material-symbols-outlined text-[18px]" aria-hidden="true">check</span>
             <span class="font-label text-label-lg" x-text="nextIndex() >= 0 ? 'Mark as ' + steps[nextIndex()].label : ''"></span>
@@ -215,6 +221,9 @@
         return `Hi ${this.customer ? this.customer.first_name : ""}! Here's your invoice for order #${this.o.number}. Thank you so much! ${this.o.square_invoice_url}`;
       },
       contact: { email: "", phone: "" }, invoiceError: "", contactProblem: false,
+      invoiceCardLeads() {
+        return this.squareConnected && !this.o.paid_at && !this.o.square_invoice_url && this.steps[this.nextIndex()]?.key === "invoiced";
+      },
       needContact() {
         return this.contactProblem || !this.customer || (!this.customer.email && !this.customer.phone);
       },
