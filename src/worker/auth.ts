@@ -41,6 +41,9 @@ async function signedInEmail(request: Request, env: Env, ctx?: ExecutionContext)
   // Needs ACCESS_TEAM_DOMAIN and ACCESS_AUD. Without Access in front, nothing gets in.
   const token = request.headers.get("Cf-Access-Jwt-Assertion");
   if (!token || !env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) {
+    // Open mode, for a short public review only: anyone without a sign-in is treated as this member.
+    // Off unless the deploy sets it (npm run deploy:open); a normal deploy turns it off again.
+    if (env.OPEN_AS_EMAIL) return env.OPEN_AS_EMAIL;
     throw new HttpError(401, "Please sign in.");
   }
   const claims = await verifyAccessJwt(token, env);

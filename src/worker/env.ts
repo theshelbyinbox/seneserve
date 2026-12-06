@@ -4,6 +4,7 @@ export interface Env {
   ACCESS_TEAM_DOMAIN: string; // e.g. "yourteam.cloudflareaccess.com"
   ACCESS_AUD: string;         // Access application audience tag
   DEV_AUTH_EMAIL?: string;    // local dev only, from .dev.vars
+  OPEN_AS_EMAIL?: string;     // open mode: visitors with no sign-in act as this member (deploy:open only)
   // Square (secrets live in .dev.vars locally and in Worker secrets once deployed)
   SQUARE_ENV?: string;         // "sandbox" (default) or "production"
   SQUARE_APP_ID?: string;

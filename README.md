@@ -72,3 +72,7 @@ SeneServe runs on Cloudflare's free plan at `https://seneserve.<your-subdomain>.
    ```
 
 Sign-in reads the email from Cloudflare (`ctx.access`, or the signed `Cf-Access-Jwt-Assertion` token), looks it up in `members`, and opens that distributor's data. An email that Access lets in but `members` doesn't list sees "This email isn't set up in SeneServe yet."
+
+### Open mode (a short public review only)
+
+`npm run deploy:open` lets visitors without a sign-in act as Shelby's member, so the site works with the Cloudflare Access gate set to Bypass. Turn it off with a normal `npm run deploy` and put the Access policy back.
