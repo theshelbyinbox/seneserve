@@ -23,6 +23,26 @@ function byCustomer<T extends Record<string, unknown>>(rows: T[]) {
   return [...m.values()];
 }
 
+/**
+ * Live rewards, one card per customer across all the lists: she shows up once, in her most urgent list
+ * (lists are given most urgent first), and her other live rewards are counted on that card.
+ */
+function oneCardEach<K extends string>(lists: Record<K, Record<string, unknown>[]>) {
+  const out = {} as Record<K, ReturnType<typeof byCustomer>>;
+  const cardOf = new Map<string, { ids: string[]; count: number }>();
+  for (const key of Object.keys(lists) as K[]) {
+    const mine = lists[key].filter((r) => {
+      const card = cardOf.get(String(r.customer_id));
+      if (!card) return true;
+      card.ids.push(String(r.id)); card.count++;
+      return false;
+    });
+    out[key] = byCustomer(mine);
+    for (const c of out[key]) cardOf.set(String(c.customer_id), c);
+  }
+  return out;
+}
+
 // GET /api/club
 route("GET", "/api/club", async (ctx) => {
   const s = await loadSettings(ctx);
@@ -37,18 +57,20 @@ route("GET", "/api/club", async (ctx) => {
     addDays(s.today, -365),
   );
   type Row = Record<string, string | null>;
-  const ready: Row[] = [], notified: Row[] = [], expiring: Row[] = [], past: Row[] = [];
+  // Most urgent first: rewards about to run out, then ones earned in the last two weeks, then the rest.
+  const fresh = addDays(s.today, -14);
+  const ready: Row[] = [], fresh_: Row[] = [], notified: Row[] = [], expiring: Row[] = [], past: Row[] = [];
   for (const r of rows) {
     const live = (r.status === "not_notified" || r.status === "notified") && r.expires_on! >= s.today;
     const withMsg = (kind: string) => ({ ...r, message: fill(templates[kind], r) });
     if (!live) past.push({ ...r, status: r.status === "used" ? "used" : "archive" });
-    else if (r.status === "not_notified") ready.push(withMsg("club_earned"));
-    else if (r.expires_on! <= soon) expiring.push(withMsg("club_expiring"));
+    else if (r.expires_on! <= soon) expiring.push(withMsg(r.status === "not_notified" ? "club_earned" : "club_expiring"));
+    else if (r.status === "not_notified") (r.earned_on! >= fresh ? fresh_ : ready).push(withMsg("club_earned"));
     else notified.push(withMsg("club_expiring"));
   }
   past.sort((a, b) => String(b.used_on ?? b.expires_on).localeCompare(String(a.used_on ?? a.expires_on)));
   return json({
-    ready: byCustomer(ready), notified: byCustomer(notified), expiring: byCustomer(expiring), past: byCustomer(past).slice(0, 40), today: s.today,
+    ...oneCardEach({ expiring, fresh: fresh_, ready, notified }), past: byCustomer(past).slice(0, 40), today: s.today,
     rule: { needed: s.club_items_needed, pct: s.club_discount_pct, months: s.club_months },
   });
 });

@@ -27,7 +27,8 @@
         </label>
         <div class="flex flex-wrap gap-sm">
           <button type="button" @click="copyText(c.message)" :class="tint(i).button" class="rounded-full px-lg py-sm min-h-10 font-label text-label-md">Copy Message</button>
-          <a x-show="c.phone" :href="smsLink(c.phone, c.message)" class="bg-surface-container-lowest border border-outline-variant rounded-full px-lg py-sm min-h-10 font-label text-label-md inline-flex items-center hover:border-primary">Text</a>
+          <a x-show="c.phone" :href="smsLink(c.phone, c.message)" class="bg-surface-container-lowest border border-outline-variant rounded-full px-lg py-sm min-h-10 font-label text-label-md inline-flex items-center gap-xs hover:border-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">sms</span>Text</a>
+          <a x-show="messengerHref(c.messenger_url)" :href="messengerHref(c.messenger_url)" target="_blank" rel="noopener" @click="copyText(c.message, 'Copied. Paste it into Messenger.')" class="bg-surface-container-lowest border border-outline-variant rounded-full px-lg py-sm min-h-10 font-label text-label-md inline-flex items-center gap-xs hover:border-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">forum</span>Open Messenger</a>
           <button type="button" @click="done(c)" class="bg-teal-container text-on-teal-container rounded-full px-lg py-sm min-h-10 font-label text-label-md">Mark Done</button>
           <button type="button" @click="done(c, true)" class="text-on-surface-variant px-sm py-sm min-h-10 font-label text-label-md hover:text-on-surface">Not now</button>
         </div>
