@@ -41,16 +41,35 @@
             </span>
             <div class="flex flex-col gap-xs min-w-0">
               <h2 class="font-title text-title-lg" x-text="o.square_invoice_url ? 'Square invoice ready' : 'Send a Square invoice'"></h2>
-              <p class="text-body-sm text-on-surface-variant text-pretty" x-show="!o.square_invoice_url">SeneServe makes the invoice in Square and gives you the link to send her. Paid fills in on its own when she pays.</p>
+              <p class="text-body-sm text-on-surface-variant text-pretty" x-show="!o.square_invoice_url">SeneServe makes the invoice in Square. Square can email it to her, or you can send her the link yourself. Paid fills in on its own when she pays.</p>
+              <p x-show="o.square_invoice_url && o.square_invoice_emailed_to" class="text-body-sm text-pretty flex items-start gap-xs">
+                <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">mark_email_read</span>
+                <span x-text="'Square emailed it to ' + o.square_invoice_emailed_to + '.'"></span></p>
               <a x-show="o.square_invoice_url" :href="o.square_invoice_url" target="_blank" rel="noopener" class="text-body-sm text-primary underline underline-offset-4 break-all" x-text="o.square_invoice_url"></a>
             </div>
           </div>
-          <div x-show="!o.square_invoice_url && needContact()" class="flex flex-col gap-sm">
-            <p class="text-body-sm text-pretty" x-text="'Square sends the invoice to ' + (customer ? customer.first_name : 'her') + ', so it needs her email or cell number. One is enough.'"></p>
+          <!-- Before it's made: how should she get it? -->
+          <fieldset x-show="!o.square_invoice_url" class="flex flex-col gap-sm">
+            <legend class="font-label text-label-md mb-xs">How should she get it?</legend>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-sm">
+              <label class="flex items-start gap-md bg-surface-container-lowest/70 border border-outline-variant rounded-lg p-md cursor-pointer" :class="sendBy === 'email' && 'border-primary'">
+                <input type="radio" name="sendBy" value="email" x-model="sendBy" class="text-primary w-5 h-5 mt-xs">
+                <span class="flex flex-col gap-xs"><span class="font-title text-title-md">Square emails it to her</span>
+                  <span class="text-body-sm text-on-surface-variant text-pretty" x-text="hasEmail() ? 'Goes to ' + customer.email + ', with a Pay button. You get the link too.' : 'Add her email below and Square sends it, with a Pay button.'"></span></span>
+              </label>
+              <label class="flex items-start gap-md bg-surface-container-lowest/70 border border-outline-variant rounded-lg p-md cursor-pointer" :class="sendBy === 'link' && 'border-primary'">
+                <input type="radio" name="sendBy" value="link" x-model="sendBy" class="text-primary w-5 h-5 mt-xs">
+                <span class="flex flex-col gap-xs"><span class="font-title text-title-md">I'll send her the link</span>
+                  <span class="text-body-sm text-on-surface-variant text-pretty">Square stays quiet. Copy the message or text it to her yourself.</span></span>
+              </label>
+            </div>
+          </fieldset>
+          <div x-show="showContactFields()" class="flex flex-col gap-sm">
+            <p class="text-body-sm text-pretty" x-text="contactPrompt()"></p>
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-sm">
               <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Her email</span>
                 <input x-model="contact.email" type="email" inputmode="email" autocomplete="off" placeholder="name@example.com" class="field"></label>
-              <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Her cell number</span>
+              <label x-show="!o.square_invoice_url && sendBy === 'link'" class="flex flex-col gap-xs"><span class="font-label text-label-md">Her cell number</span>
                 <input x-model="contact.phone" type="tel" inputmode="tel" autocomplete="off" placeholder="(512) 555-0142" class="field"></label>
             </div>
           </div>
@@ -58,13 +77,18 @@
           <div class="flex flex-wrap gap-sm">
             <button x-show="!o.square_invoice_url" type="button" @click="sendInvoice()" :disabled="busy"
                     class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:opacity-90 disabled:opacity-60">
-              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span><span x-text="busy ? 'Making it...' : 'Make invoice'"></span></button>
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true" x-text="sendBy === 'email' ? 'forward_to_inbox' : 'send'"></span>
+              <span x-text="busy ? 'Making it...' : (sendBy === 'email' ? 'Make and email invoice' : 'Make invoice')"></span></button>
             <template x-if="o.square_invoice_url">
               <div class="flex flex-wrap gap-sm">
                 <button type="button" @click="copyText(invoiceMessage())" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:opacity-90">
                   <span class="material-symbols-outlined text-[18px]" aria-hidden="true">content_copy</span>Copy message</button>
                 <a x-show="customer && customer.phone" :href="smsLink(customer && customer.phone, invoiceMessage())" class="border border-outline-variant bg-surface-container-lowest rounded-full px-xl py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:border-primary">
                   <span class="material-symbols-outlined text-[18px]" aria-hidden="true">sms</span>Text her</a>
+                <button x-show="!o.square_invoice_emailed_to" type="button" @click="emailInvoice()" :disabled="busy"
+                        class="border border-outline-variant bg-surface-container-lowest rounded-full px-xl py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:border-primary disabled:opacity-60">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">forward_to_inbox</span>
+                  <span x-text="busy ? 'Sending...' : 'Have Square email it'"></span></button>
               </div>
             </template>
           </div>
@@ -197,6 +221,7 @@
                                 earnedReward: d.earnedReward, steps: d.steps, squareConnected: d.squareConnected,
                                 clubPct: d.clubPct, notes: d.order.notes || "" });
           document.title = `Order #${d.order.number} · SeneServe`;
+          if (this.sendBy === null) this.sendBy = d.customer && d.customer.email ? "email" : "link";
         } catch (e) { this.error = e.message; }
       },
       nextIndex() { return this.steps.findIndex((s) => !this.o[s.column]); },
@@ -220,23 +245,49 @@
       invoiceMessage() {
         return `Hi ${this.customer ? this.customer.first_name : ""}! Here's your invoice for order #${this.o.number}. Thank you so much! ${this.o.square_invoice_url}`;
       },
-      contact: { email: "", phone: "" }, invoiceError: "", contactProblem: false,
+      contact: { email: "", phone: "" }, invoiceError: "", contactProblem: false, sendBy: null, wantEmail: false,
       invoiceCardLeads() {
         return this.squareConnected && !this.o.paid_at && !this.o.square_invoice_url && this.steps[this.nextIndex()]?.key === "invoiced";
       },
+      hasEmail() { return !!(this.customer && this.customer.email); },
       needContact() {
         return this.contactProblem || !this.customer || (!this.customer.email && !this.customer.phone);
+      },
+      showContactFields() {
+        if (this.o.square_invoice_url) return this.wantEmail && (!this.hasEmail() || this.contactProblem);
+        if (this.sendBy === "email") return !this.hasEmail() || this.contactProblem;
+        return this.needContact();
+      },
+      contactPrompt() {
+        const name = this.customer ? this.customer.first_name : "her";
+        if (this.o.square_invoice_url || this.sendBy === "email") return `Square needs ${name}'s email to send it. It's saved to her card too.`;
+        return `Square needs ${name}'s email or cell number to make the invoice. One is enough.`;
       },
       async sendInvoice() {
         this.busy = true; this.invoiceError = "";
         try {
-          await api(`/orders/${this.id}/invoice`, { method: "POST", body: { email: this.contact.email, phone: this.contact.phone } });
+          const r = await api(`/orders/${this.id}/invoice`, { method: "POST", body: { email: this.contact.email, phone: this.contact.phone, send: this.sendBy } });
           this.contactProblem = false; this.contact = { email: "", phone: "" };
           await this.load();
-          toast("Your invoice is ready. Send her the link whenever you like.");
+          toast(r.emailed_to ? `Square emailed the invoice to ${r.emailed_to}.` : "Your invoice is ready. Send her the link whenever you like.");
         } catch (e) {
           this.invoiceError = e.message;
           if (/email|cell|phone/i.test(e.message)) this.contactProblem = true;
+        }
+        this.busy = false;
+      },
+      async emailInvoice() {
+        this.invoiceError = "";
+        if (!this.hasEmail() && !this.contact.email.trim()) { this.wantEmail = true; this.invoiceError = ""; return; }
+        this.busy = true;
+        try {
+          const r = await api(`/orders/${this.id}/invoice/email`, { method: "POST", body: { email: this.contact.email } });
+          this.wantEmail = false; this.contactProblem = false; this.contact = { email: "", phone: "" };
+          await this.load();
+          toast(`Square emailed the invoice to ${r.emailed_to}.`);
+        } catch (e) {
+          this.invoiceError = e.message;
+          if (/email/i.test(e.message)) { this.wantEmail = true; this.contactProblem = true; }
         }
         this.busy = false;
       },
