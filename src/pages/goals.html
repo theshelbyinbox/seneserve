@@ -1,0 +1,406 @@
+<!--meta {"title": "Goals", "nav": "goals"} -->
+<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl" x-data="goalsPage()" x-init="load()">
+  <header class="flex flex-col gap-xs pb-lg border-b border-outline-variant">
+    <span class="font-label text-label-md text-primary">More · Goals</span>
+    <div class="flex items-end justify-between gap-md">
+      <h1 class="font-display text-display-lg-mobile lg:text-display-lg">Goals</h1>
+      <button type="button" @click="openSettings()" class="bg-surface-container-low border border-outline-variant rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs hover:border-primary shrink-0">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">tune</span><span class="font-label text-label-md">Goal settings</span>
+      </button>
+    </div>
+    <p class="text-body-sm text-on-surface-variant text-pretty">PV comes from your SeneGence orders and the website PV you add each week. Square sales never add PV, since that stock earned its PV when you ordered it.</p>
+  </header>
+
+  <template x-if="error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" role="alert" x-text="error"></p></template>
+
+  <template x-if="g">
+    <div class="flex flex-col gap-xl">
+      <!-- Month -->
+      <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-lg" aria-labelledby="month-title">
+        <div class="flex items-center justify-between gap-md">
+          <button type="button" @click="go(-1)" class="w-10 h-10 rounded-full hover:bg-surface-container flex items-center justify-center" aria-label="Previous month"><span class="material-symbols-outlined" aria-hidden="true">chevron_left</span></button>
+          <h2 id="month-title" class="font-headline text-headline-md text-center" x-text="fmtMonthLong(g.month)"></h2>
+          <button type="button" @click="go(1)" :disabled="g.month >= g.today.slice(0, 7)" class="w-10 h-10 rounded-full hover:bg-surface-container flex items-center justify-center disabled:opacity-30" aria-label="Next month"><span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></button>
+        </div>
+        <div :class="g.monthView.pace.status === 'hit' ? 'bg-teal-container border-teal/40' : 'bg-surface-container-lowest border-outline-variant'" class="border rounded-xl p-lg flex flex-col gap-sm">
+          <div class="flex items-baseline justify-between gap-md">
+            <span class="font-display text-display-lg-mobile tabular-nums" x-text="fmtPv(g.monthView.pv_x100) + ' PV'"></span>
+            <span class="text-body-md text-on-surface-variant tabular-nums" x-text="'goal ' + g.monthView.goal.toLocaleString('en-US')"></span>
+          </div>
+          <div class="h-3 rounded-full bg-surface-container-high overflow-hidden" role="progressbar" :aria-valuenow="Math.round(g.monthView.pv_x100 / 100)" aria-valuemin="0" :aria-valuemax="g.monthView.goal">
+            <div class="h-full rounded-full bg-teal transition-all" :style="'width:' + Math.min(100, g.monthView.pv_x100 / g.monthView.goal) + '%'"></div>
+          </div>
+          <p class="text-body-md text-pretty inline-flex items-start gap-xs">
+            <span x-show="g.monthView.pace.status === 'hit' && g.settings.celebrate" class="material-symbols-outlined icon-filled text-[20px] text-teal" aria-hidden="true">celebration</span>
+            <span x-text="g.monthView.pace.message"></span>
+          </p>
+        </div>
+
+        <!-- W1-W5 -->
+        <div class="flex flex-col gap-sm">
+          <div class="flex items-baseline justify-between gap-md">
+            <h3 class="font-title text-title-lg">Week by week</h3>
+            <span class="text-body-sm text-on-surface-variant" x-text="'About ' + Math.round(g.monthView.goal / g.monthView.weeks.length).toLocaleString('en-US') + ' a week keeps pace'"></span>
+          </div>
+          <template x-for="w in g.monthView.weeks" :key="w.start">
+            <div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-md flex flex-col gap-sm">
+              <button type="button" @click="w.open = !w.open" :aria-expanded="!!w.open" class="flex items-center gap-md text-left">
+                <span class="w-10 font-title text-title-md" x-text="'W' + w.w"></span>
+                <span class="flex-1 flex flex-col gap-xs min-w-0">
+                  <span class="h-2.5 rounded-full bg-surface-container-high overflow-hidden"><span class="block h-full rounded-full bg-sky" :style="'width:' + weekWidth(w) + '%'"></span></span>
+                  <span class="text-body-sm text-on-surface-variant truncate" x-text="fmtDate(w.start) + ' to ' + fmtDate(w.end) + (w.note ? ' · ' + w.note : '')"></span>
+                </span>
+                <span class="font-title text-title-md tabular-nums shrink-0" x-text="fmtPv(w.pv_x100)"></span>
+                <span class="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true" x-text="w.open ? 'expand_less' : 'expand_more'"></span>
+              </button>
+              <div x-show="w.open" class="grid grid-cols-1 sm:grid-cols-3 gap-sm pt-xs">
+                <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Website PV this week</span>
+                  <input x-model="w.website" type="text" inputmode="decimal" placeholder="0" class="field"></label>
+                <label class="flex flex-col gap-xs sm:col-span-2"><span class="font-label text-label-md">Note or plan for the week</span>
+                  <input x-model="w.noteDraft" type="text" placeholder="Tuesday follow-ups, Facebook live..." class="field"></label>
+                <p class="text-body-sm text-on-surface-variant sm:col-span-2" x-text="'From SeneGence orders: ' + fmtPv(w.orders_x100) + ' PV'"></p>
+                <button type="button" @click="saveWeek(w)" :disabled="busy" class="bg-primary text-on-primary rounded-full px-lg py-sm min-h-11 font-label text-label-md">Save week</button>
+              </div>
+            </div>
+          </template>
+        </div>
+
+        <!-- Official PV -->
+        <div class="flex flex-col gap-sm border-t border-outline-variant pt-lg">
+          <label class="flex flex-col gap-xs"><span class="font-label text-label-md">My official PV from the back office</span>
+            <span class="flex gap-sm">
+              <input x-model="official" type="text" inputmode="decimal" :placeholder="'Optional. Counted so far: ' + fmtPv(g.monthView.computed_x100)" class="field flex-1">
+              <button type="button" @click="saveOfficial()" :disabled="busy" class="bg-primary text-on-primary rounded-full px-lg py-sm min-h-11 font-label text-label-md shrink-0">Save</button>
+            </span></label>
+          <p class="text-body-sm text-on-surface-variant" x-text="g.monthView.official_x100 != null ? 'Your official number is used for this month. Clear it and save to go back to the counted ' + fmtPv(g.monthView.computed_x100) + ' PV.' : 'If the back office shows a different number, type it here and it wins.'"></p>
+        </div>
+      </section>
+
+      <!-- Quarter -->
+      <section class="bg-sky-container/65 border border-sky/25 rounded-xl p-xl flex flex-col gap-lg" aria-labelledby="q-title">
+        <div class="flex items-baseline justify-between gap-md">
+          <h2 id="q-title" class="font-headline text-headline-md" x-text="g.quarterView.label + ' SeneSales'"></h2>
+          <span class="font-title text-title-lg tabular-nums" x-text="fmtPv(g.quarterView.pv_x100) + ' PV'"></span>
+        </div>
+        <div class="flex flex-col gap-sm">
+          <div class="relative h-3 rounded-full bg-surface-container-lowest/80 border border-sky/30">
+            <div class="h-full rounded-full bg-sky" :style="'width:' + ladderPct(g.quarterView.pv_x100 / 100) + '%'"></div>
+            <template x-for="l in g.quarterView.levels" :key="l.name">
+              <span class="absolute top-[-4px] w-0.5 h-5 bg-on-sky-container/50" :style="'left:' + ladderPct(l.pv) + '%'" aria-hidden="true"></span>
+            </template>
+          </div>
+          <ol class="grid gap-xs" :style="'grid-template-columns: repeat(' + g.quarterView.levels.length + ', minmax(0, 1fr))'">
+            <template x-for="l in g.quarterView.levels" :key="l.name">
+              <li class="flex flex-col items-end text-right">
+                <span class="font-label text-label-md inline-flex items-center gap-xs" :class="g.quarterView.pv_x100 / 100 >= l.pv ? 'text-on-sky-container' : 'text-on-surface-variant'">
+                  <span x-show="g.quarterView.pv_x100 / 100 >= l.pv" class="material-symbols-outlined icon-filled text-[14px]" aria-hidden="true">check_circle</span><span x-text="l.name"></span></span>
+                <span class="text-body-sm tabular-nums text-on-surface-variant" x-text="(l.pv / 1000).toLocaleString('en-US') + 'k'"></span>
+              </li>
+            </template>
+          </ol>
+        </div>
+        <p class="text-body-md text-pretty" x-text="quarterLine()"></p>
+        <div class="flex flex-wrap gap-sm">
+          <template x-for="m in g.quarterView.months" :key="m.month">
+            <span class="bg-surface-container-lowest border border-outline-variant rounded-full px-md py-xs text-body-sm tabular-nums" x-text="fmtMonthLong(m.month).split(' ')[0] + ': ' + fmtPv(m.pv_x100) + ' PV'"></span>
+          </template>
+        </div>
+      </section>
+
+      <!-- Year -->
+      <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-lg" aria-labelledby="y-title">
+        <div class="flex items-center justify-between gap-md flex-wrap">
+          <h2 id="y-title" class="font-headline text-headline-md" x-text="g.yearView.year + ' month by month'"></h2>
+          <div role="group" aria-label="Show" class="inline-flex bg-surface-container-lowest border border-outline-variant rounded-full p-xs">
+            <template x-for="k in [['pv', 'PV'], ['sales', 'Sales']]" :key="k[0]">
+              <button type="button" @click="yearShow = k[0]" :aria-pressed="yearShow === k[0]" :class="yearShow === k[0] ? 'bg-primary text-on-primary' : 'text-on-surface-variant'"
+                      class="rounded-full px-md py-xs min-h-9 font-label text-label-md" x-text="k[1]"></button>
+            </template>
+          </div>
+        </div>
+        <p class="text-body-sm text-on-surface-variant -mt-sm"><span class="inline-block w-3 h-2 rounded-full bg-teal align-middle"></span> <span x-text="g.yearView.year"></span>
+          <span class="inline-block w-3 h-2 rounded-full bg-amber/60 align-middle ml-md"></span> <span x-text="g.yearView.year - 1"></span>
+          <span class="ml-md">Profit joins this view with the Money page.</span></p>
+        <ul class="flex flex-col gap-sm">
+          <template x-for="r in g.yearView.rows" :key="r.month">
+            <li class="grid grid-cols-[40px_1fr_auto] items-center gap-md">
+              <span class="font-label text-label-md" x-text="MONTHS[Number(r.month.slice(5)) - 1]"></span>
+              <span class="flex flex-col gap-[3px]">
+                <span class="h-2.5 rounded-full bg-teal" :style="'width:' + yearWidth(r, false) + '%'"></span>
+                <span class="h-1.5 rounded-full bg-amber/60" :style="'width:' + yearWidth(r, true) + '%'"></span>
+              </span>
+              <span class="text-body-sm tabular-nums text-right min-w-[88px]">
+                <span class="block" x-text="yearShow === 'pv' ? (r.pv_x100 ? fmtPv(r.pv_x100) : '-') : (r.sales_cents ? money(r.sales_cents) : '-')"></span>
+                <span class="block text-on-surface-variant" x-text="yearShow === 'pv' ? (r.last_pv_x100 ? fmtPv(r.last_pv_x100) : '-') : (r.last_sales_cents ? money(r.last_sales_cents) : '-')"></span>
+              </span>
+            </li>
+          </template>
+        </ul>
+      </section>
+
+      <!-- Rank check -->
+      <section class="bg-pink-container/65 border border-pink/25 rounded-xl p-xl flex flex-col gap-lg" aria-labelledby="rank-title">
+        <div class="flex flex-col gap-xs">
+          <h2 id="rank-title" class="font-headline text-headline-md">Maiden and Royal in Waiting</h2>
+          <p class="text-body-sm text-on-surface-variant" x-text="'For ' + fmtMonthLong(g.month) + '. Type your first-line members\' PV from the back office.'"></p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-sm">
+          <div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-md flex items-center gap-sm">
+            <span class="material-symbols-outlined text-[20px]" :class="g.rank.my_pv_x100 >= g.rank.rank_pv * 100 ? 'icon-filled text-teal' : 'text-on-surface-variant'" aria-hidden="true" x-text="g.rank.my_pv_x100 >= g.rank.rank_pv * 100 ? 'check_circle' : 'radio_button_unchecked'"></span>
+            <span class="text-body-md" x-text="'Your ' + g.rank.rank_pv + ' PV: ' + fmtPv(g.rank.my_pv_x100)"></span>
+          </div>
+          <template x-for="r in [['Maiden', g.rank.maiden], ['Royal in Waiting', g.rank.royal]]" :key="r[0]">
+            <div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-md flex items-center gap-sm">
+              <span class="material-symbols-outlined text-[20px]" :class="rankMet(r[1]) ? 'icon-filled text-teal' : 'text-on-surface-variant'" aria-hidden="true" x-text="rankMet(r[1]) ? 'check_circle' : 'radio_button_unchecked'"></span>
+              <span class="text-body-md" x-text="rankMet(r[1]) ? r[0] + ' this month!' : r[0] + ': ' + Math.min(g.rank.qualifying, r[1]) + ' of ' + r[1] + ' first line'"></span>
+            </div>
+          </template>
+        </div>
+        <ul class="flex flex-col gap-sm">
+          <template x-for="f in g.rank.first_line" :key="f.id">
+            <li class="flex items-center gap-sm">
+              <input x-model="f.name" @change="saveMember(f)" type="text" class="field flex-1" :aria-label="'Name'">
+              <input x-model="f.pv" @change="saveMember(f)" type="text" inputmode="decimal" class="field w-28" :aria-label="'PV for ' + f.name">
+              <span class="material-symbols-outlined text-[20px] w-6" :class="toPv(f.pv) >= g.rank.rank_pv * 100 ? 'icon-filled text-teal' : 'text-on-surface-variant/40'" aria-hidden="true">check_circle</span>
+              <button type="button" @click="removeMember(f)" class="w-10 h-10 rounded-full hover:bg-surface-container flex items-center justify-center" :aria-label="'Remove ' + f.name"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span></button>
+            </li>
+          </template>
+        </ul>
+        <form @submit.prevent="addMember()" class="flex items-center gap-sm">
+          <input x-model="newMember.name" type="text" placeholder="First-line member" class="field flex-1" aria-label="New first-line member name">
+          <input x-model="newMember.pv" type="text" inputmode="decimal" placeholder="PV" class="field w-28" aria-label="Her PV">
+          <button type="submit" :disabled="busy" class="bg-primary text-on-primary rounded-full px-lg py-sm min-h-11 font-label text-label-md shrink-0">Add</button>
+        </form>
+        <button x-show="!g.rank.first_line.length" type="button" @click="copyMembers()" class="self-start font-label text-label-md text-primary underline underline-offset-2 min-h-10">Bring in last month's names</button>
+      </section>
+
+      <!-- Trips -->
+      <section class="bg-amber-container/65 border border-amber/25 rounded-xl p-xl flex flex-col gap-lg" aria-labelledby="trip-title">
+        <div class="flex items-center justify-between gap-md">
+          <h2 id="trip-title" class="font-headline text-headline-md">Trip tracker</h2>
+          <button type="button" @click="openTrip()" class="bg-surface-container-lowest border border-outline-variant rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs hover:border-primary">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span><span class="font-label text-label-md">Trip</span></button>
+        </div>
+        <p x-show="!g.trips.length" class="text-body-md text-on-surface-variant">When SeneGence announces a trip, add it here with its PV and DPV options. Your PV fills in by itself; type your DPV whenever you check the back office.</p>
+        <template x-for="t in g.trips" :key="t.id">
+          <article class="bg-surface-container-lowest border border-outline-variant rounded-xl p-lg flex flex-col gap-md">
+            <div class="flex items-start justify-between gap-md">
+              <div>
+                <h3 class="font-title text-title-lg" x-text="t.name"></h3>
+                <p class="text-body-sm text-on-surface-variant" x-text="fmtDate(t.starts_on, true) + ' to ' + fmtDate(t.ends_on, true)"></p>
+              </div>
+              <button type="button" @click="openTrip(t)" class="font-label text-label-md text-primary underline underline-offset-2 min-h-10">Edit</button>
+            </div>
+            <div x-show="t.best" class="flex flex-col gap-xs">
+              <div class="flex items-baseline justify-between gap-md">
+                <span class="font-title text-title-md" x-text="t.best ? t.best.pct + '% of the trip earned' : ''"></span>
+                <span class="text-body-sm text-on-surface-variant" x-text="t.best ? 'Closest: ' + t.best.pv_needed.toLocaleString('en-US') + ' PV + ' + t.best.dpv_needed.toLocaleString('en-US') + ' DPV' : ''"></span>
+              </div>
+              <div class="h-3 rounded-full bg-surface-container-high overflow-hidden"><div class="h-full rounded-full bg-amber" :style="'width:' + (t.best ? t.best.pct : 0) + '%'"></div></div>
+              <p class="text-body-sm" x-text="t.best ? tripLeft(t.best) : ''"></p>
+            </div>
+            <ul class="flex flex-col gap-xs text-body-sm">
+              <template x-for="o in t.rows" :key="o.id">
+                <li class="flex justify-between gap-md tabular-nums"><span x-text="o.pv_needed.toLocaleString('en-US') + ' PV + ' + o.dpv_needed.toLocaleString('en-US') + ' DPV'"></span><span x-text="o.pct + '%'"></span></li>
+              </template>
+            </ul>
+            <div class="flex flex-col gap-xs border-t border-outline-variant pt-md">
+              <span class="text-body-sm" x-text="'Your PV in this window: ' + fmtPv(t.pv_x100) + (t.dpv_as_of ? ' · DPV as of ' + fmtDate(t.dpv_as_of) : '')"></span>
+              <span class="flex gap-sm">
+                <input x-model="t.dpvDraft" type="text" inputmode="decimal" placeholder="DPV from the back office" class="field flex-1" :aria-label="'DPV for ' + t.name">
+                <button type="button" @click="saveDpv(t)" :disabled="busy" class="bg-primary text-on-primary rounded-full px-lg py-sm min-h-11 font-label text-label-md shrink-0">Save DPV</button>
+              </span>
+            </div>
+          </article>
+        </template>
+      </section>
+    </div>
+  </template>
+
+  <!-- Trip form -->
+  <div x-show="trip" x-cloak class="fixed inset-0 z-30 bg-primary/30 flex items-end lg:items-center justify-center" @keydown.escape.window="trip = null" @click.self="trip = null">
+    <form @submit.prevent="saveTrip()" class="bg-surface-container-lowest w-full lg:max-w-[560px] max-h-[92vh] overflow-y-auto rounded-t-xl lg:rounded-xl p-xl flex flex-col gap-lg" role="dialog" aria-modal="true" aria-labelledby="tripf-title">
+      <template x-if="trip">
+        <div class="flex flex-col gap-lg">
+          <h2 id="tripf-title" class="font-headline text-headline-md" x-text="trip.id ? 'Edit trip' : 'Add a trip'"></h2>
+          <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Trip</span><input x-model="trip.name" type="text" required placeholder="Iceland" class="field"></label>
+          <div class="grid grid-cols-2 gap-md">
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Qualifying starts</span><input x-model="trip.starts_on" type="date" required class="field"></label>
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Qualifying ends</span><input x-model="trip.ends_on" type="date" required class="field"></label>
+          </div>
+          <div class="flex flex-col gap-sm">
+            <span class="font-label text-label-md">Ways to earn it</span>
+            <template x-for="(o, i) in trip.options" :key="i">
+              <div class="flex items-center gap-sm">
+                <input x-model="o.pv_needed" type="number" min="0" inputmode="numeric" placeholder="PV" class="field flex-1" :aria-label="'Option ' + (i + 1) + ' PV'">
+                <span class="text-body-sm">+</span>
+                <input x-model="o.dpv_needed" type="number" min="0" inputmode="numeric" placeholder="DPV" class="field flex-1" :aria-label="'Option ' + (i + 1) + ' DPV'">
+                <button type="button" @click="trip.options.splice(i, 1)" class="w-10 h-10 rounded-full hover:bg-surface-container flex items-center justify-center" aria-label="Remove option"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span></button>
+              </div>
+            </template>
+            <button type="button" @click="trip.options.push({ pv_needed: '', dpv_needed: '' })" class="self-start font-label text-label-md text-primary underline underline-offset-2 min-h-10">Add another option</button>
+          </div>
+          <p x-show="formError" x-text="formError" class="bg-pink-container text-on-pink-container rounded-xl p-md text-body-sm" role="alert"></p>
+          <div class="flex justify-between gap-sm">
+            <button x-show="trip.id" type="button" @click="removeTrip()" :class="confirmDelete ? 'bg-pink-container text-on-pink-container' : 'text-on-surface-variant'" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md" x-text="confirmDelete ? 'Tap again to remove' : 'Remove trip'"></button>
+            <span class="flex gap-sm ml-auto">
+              <button type="button" @click="trip = null" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md">Cancel</button>
+              <button type="submit" :disabled="busy" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 font-label text-label-md">Save trip</button>
+            </span>
+          </div>
+        </div>
+      </template>
+    </form>
+  </div>
+
+  <!-- Settings -->
+  <div x-show="st" x-cloak class="fixed inset-0 z-30 bg-primary/30 flex items-end lg:items-center justify-center" @keydown.escape.window="st = null" @click.self="st = null">
+    <form @submit.prevent="saveSettings()" class="bg-surface-container-lowest w-full lg:max-w-[560px] max-h-[92vh] overflow-y-auto rounded-t-xl lg:rounded-xl p-xl flex flex-col gap-lg" role="dialog" aria-modal="true" aria-labelledby="st-title">
+      <template x-if="st">
+        <div class="flex flex-col gap-lg">
+          <h2 id="st-title" class="font-headline text-headline-md">Goal settings</h2>
+          <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Monthly PV goal</span><input x-model="st.pv_goal_month" type="number" min="1" inputmode="numeric" class="field"></label>
+          <div class="flex flex-col gap-sm">
+            <span class="font-label text-label-md">Order discount tiers (PV on one order)</span>
+            <template x-for="(t, i) in st.tiers" :key="i">
+              <div class="flex items-center gap-sm">
+                <input x-model="t.pct" type="number" min="1" max="90" class="field w-24" :aria-label="'Tier ' + (i + 1) + ' percent'"><span class="text-body-sm">% off from</span>
+                <input x-model="t.minPv" type="number" min="0" class="field flex-1" :aria-label="'Tier ' + (i + 1) + ' PV'"><span class="text-body-sm">PV</span>
+              </div>
+            </template>
+          </div>
+          <div class="flex flex-col gap-sm">
+            <span class="font-label text-label-md">SeneSales levels (PV in a quarter)</span>
+            <template x-for="(l, i) in st.levels" :key="i">
+              <div class="flex items-center gap-sm">
+                <input x-model="l.name" type="text" class="field flex-1" :aria-label="'Level ' + (i + 1) + ' name'">
+                <input x-model="l.pv" type="number" min="1" class="field w-32" :aria-label="'Level ' + (i + 1) + ' PV'">
+                <button type="button" @click="st.levels.splice(i, 1)" class="w-10 h-10 rounded-full hover:bg-surface-container flex items-center justify-center" aria-label="Remove level"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span></button>
+              </div>
+            </template>
+            <button type="button" @click="st.levels.push({ name: '', pv: '' })" class="self-start font-label text-label-md text-primary underline underline-offset-2 min-h-10">Add a level</button>
+          </div>
+          <div class="grid grid-cols-3 gap-md">
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Rank PV</span><input x-model="st.rank_pv" type="number" min="0" class="field"></label>
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Maiden first line</span><input x-model="st.maiden_first_line" type="number" min="0" class="field"></label>
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Royal first line</span><input x-model="st.royal_first_line" type="number" min="0" class="field"></label>
+          </div>
+          <label class="flex items-center gap-md"><input type="checkbox" x-model="st.celebrate" class="rounded text-teal w-5 h-5"><span class="text-body-md">Celebrate when I hit a goal</span></label>
+          <p x-show="formError" x-text="formError" class="bg-pink-container text-on-pink-container rounded-xl p-md text-body-sm" role="alert"></p>
+          <div class="flex justify-end gap-sm">
+            <button type="button" @click="st = null" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md">Cancel</button>
+            <button type="submit" :disabled="busy" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 font-label text-label-md">Save settings</button>
+          </div>
+        </div>
+      </template>
+    </form>
+  </div>
+</main>
+<script>
+  function goalsPage() {
+    return {
+      g: null, error: "", busy: false, month: query("month") || "", official: "", yearShow: "pv",
+      newMember: { name: "", pv: "" }, trip: null, st: null, formError: "", confirmDelete: false,
+      async load() {
+        try {
+          const g = await api(`/pv/goals${this.month ? "?month=" + this.month : ""}`);
+          g.monthView.weeks.forEach((w) => { w.open = false; w.website = w.website_x100 ? String(w.website_x100 / 100) : ""; w.noteDraft = w.note; });
+          g.rank.first_line.forEach((f) => (f.pv = String(f.pv_x100 / 100)));
+          g.trips.forEach((t) => (t.dpvDraft = t.dpv_x100 ? String(t.dpv_x100 / 100) : ""));
+          this.official = g.monthView.official_x100 != null ? String(g.monthView.official_x100 / 100) : "";
+          this.g = g; this.month = g.month; this.error = "";
+          if (location.hash === "#settings" && !this.st) this.openSettings();
+        } catch (e) { this.error = e.message; }
+      },
+      go(by) {
+        const [y, m] = this.g.month.split("-").map(Number);
+        const t = y * 12 + (m - 1) + by;
+        this.month = `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
+        history.replaceState(null, "", `?month=${this.month}`);
+        this.load();
+      },
+      toPv(v) { const n = parseFloat(String(v ?? "").replace(/[,\s]/g, "")); return Number.isFinite(n) ? Math.round(n * 100) : 0; },
+      weekWidth(w) {
+        const target = (this.g.monthView.goal * 100) / this.g.monthView.weeks.length;
+        const top = Math.max(target, ...this.g.monthView.weeks.map((x) => x.pv_x100));
+        return top ? Math.round((w.pv_x100 / top) * 100) : 0;
+      },
+      ladderPct(pv) { const top = this.g.quarterView.levels.at(-1).pv * 1.05; return Math.min(100, Math.max(0, (pv / top) * 100)); },
+      quarterLine() {
+        const q = this.g.quarterView;
+        if (!q.next) return `${q.current ? q.current.name : "Top level"} reached this quarter. Beautiful work.`;
+        const perWeek = q.weeks_left ? Math.ceil(q.toNext / q.weeks_left) : q.toNext;
+        return `${q.toNext.toLocaleString("en-US")} PV to ${q.next.name}` + (q.days_left ? `, about ${perWeek.toLocaleString("en-US")} a week for the ${q.weeks_left === 1 ? "last week" : q.weeks_left + " weeks left"}.` : ".");
+      },
+      yearWidth(r, last) {
+        const key = this.yearShow === "pv" ? "pv_x100" : "sales_cents", lkey = this.yearShow === "pv" ? "last_pv_x100" : "last_sales_cents";
+        const top = Math.max(1, ...this.g.yearView.rows.flatMap((x) => [x[key], x[lkey]]));
+        return Math.round(((last ? r[lkey] : r[key]) / top) * 100);
+      },
+      rankMet(n) { return this.g.rank.my_pv_x100 >= this.g.rank.rank_pv * 100 && this.g.rank.qualifying >= n; },
+      tripLeft(o) {
+        const parts = [];
+        if (o.pv_left) parts.push(`${o.pv_left.toLocaleString("en-US")} PV`);
+        if (o.dpv_left) parts.push(`${o.dpv_left.toLocaleString("en-US")} DPV`);
+        return parts.length ? `${parts.join(" and ")} to go. You're on your way.` : "You've earned this trip!";
+      },
+      async run(fn, done) {
+        this.busy = true;
+        try { await fn(); if (done) toast(done); await this.load(); } catch (e) { this.error = e.message; }
+        this.busy = false;
+      },
+      saveWeek(w) {
+        return this.run(() => api("/pv/weeks", { method: "PUT", body: { week_start: w.start, website_pv_x100: this.toPv(w.website), note: w.noteDraft } }), "Week saved.");
+      },
+      saveOfficial() {
+        const v = String(this.official).trim() === "" ? null : this.toPv(this.official);
+        return this.run(() => api(`/pv/months/${this.g.month}`, { method: "PUT", body: { official_pv_x100: v } }), v == null ? "Back to the counted PV." : "Official PV saved.");
+      },
+      addMember() {
+        if (!this.newMember.name.trim()) return;
+        return this.run(async () => {
+          await api("/pv/first-line", { method: "POST", body: { month: this.g.month, name: this.newMember.name, pv_x100: this.toPv(this.newMember.pv) } });
+          this.newMember = { name: "", pv: "" };
+        });
+      },
+      saveMember(f) { return this.run(() => api(`/pv/first-line/${f.id}`, { method: "PUT", body: { name: f.name, pv_x100: this.toPv(f.pv) } })); },
+      removeMember(f) { return this.run(() => api(`/pv/first-line/${f.id}`, { method: "DELETE" })); },
+      copyMembers() { return this.run(() => api("/pv/first-line/copy", { method: "POST", body: { month: this.g.month } }), "Names brought in. Add their PV as you check."); },
+      saveDpv(t) { return this.run(() => api(`/trips/${t.id}`, { method: "PUT", body: { dpv_x100: this.toPv(t.dpvDraft) } }), "DPV saved."); },
+      openTrip(t) {
+        this.formError = ""; this.confirmDelete = false;
+        this.trip = t
+          ? { id: t.id, name: t.name, starts_on: t.starts_on, ends_on: t.ends_on, options: t.rows.map((o) => ({ pv_needed: o.pv_needed, dpv_needed: o.dpv_needed })) }
+          : { name: "", starts_on: this.g.today, ends_on: "", options: [{ pv_needed: "", dpv_needed: "" }] };
+      },
+      async saveTrip() {
+        this.busy = true; this.formError = "";
+        try {
+          const t = this.trip;
+          await api(t.id ? `/trips/${t.id}` : "/trips", { method: t.id ? "PUT" : "POST", body: t });
+          this.trip = null; toast("Trip saved."); await this.load();
+        } catch (e) { this.formError = e.message; }
+        this.busy = false;
+      },
+      async removeTrip() {
+        if (!this.confirmDelete) { this.confirmDelete = true; return; }
+        const id = this.trip.id; this.trip = null;
+        await this.run(() => api(`/trips/${id}`, { method: "DELETE" }), "Trip removed.");
+      },
+      openSettings() {
+        if (!this.g) return;
+        const s = this.g.settings;
+        this.formError = "";
+        this.st = { ...s, tiers: s.tiers.map((t) => ({ ...t })), levels: s.levels.map((l) => ({ ...l })) };
+      },
+      async saveSettings() {
+        this.busy = true; this.formError = "";
+        try {
+          await api("/pv/settings", { method: "PUT", body: this.st });
+          this.st = null; toast("Goal settings saved."); await this.load();
+        } catch (e) { this.formError = e.message; }
+        this.busy = false;
+      },
+    };
+  }
+</script>

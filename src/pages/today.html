@@ -20,6 +20,36 @@
       <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit_note</span><span class="font-label text-label-md">Follow-Up</span></a>
   </section>
 
+  <!-- PV Pulse -->
+  <a x-show="pv" x-cloak href="/goals" aria-label="PV this month. Open Goals."
+     :class="pv && pv.pace.status === 'hit' ? 'bg-teal-container/80 border-teal/40' : 'bg-surface-container-low border-outline-variant'"
+     class="border rounded-xl p-xl flex flex-col gap-md hover:border-primary">
+    <template x-if="pv">
+      <div class="flex flex-col gap-md">
+        <div class="flex items-center gap-lg">
+          <svg viewBox="0 0 36 36" class="w-20 h-20 shrink-0 -rotate-90" aria-hidden="true">
+            <circle cx="18" cy="18" r="15.5" fill="none" stroke-width="3.5" class="stroke-surface-container-high"></circle>
+            <circle cx="18" cy="18" r="15.5" fill="none" stroke-width="3.5" stroke-linecap="round" class="stroke-teal transition-all"
+                    :stroke-dasharray="Math.min(100, pv.pv_x100 / pv.goal) * 0.974 + ' 97.4'"></circle>
+          </svg>
+          <div class="flex flex-col gap-xs min-w-0">
+            <span class="font-label text-label-md text-on-surface-variant" x-text="'PV this month' + (pv.official ? ' (official)' : '')"></span>
+            <span class="font-display text-headline-lg tabular-nums"><span x-text="fmtPv(pv.pv_x100)"></span> <span class="text-body-md text-on-surface-variant font-body" x-text="'of ' + pv.goal.toLocaleString('en-US')"></span></span>
+            <span class="text-body-sm text-pretty inline-flex items-start gap-xs">
+              <span x-show="pv.pace.status === 'hit' && pv.celebrate" class="material-symbols-outlined icon-filled text-[18px] text-teal" aria-hidden="true">celebration</span>
+              <span x-text="pv.pace.message"></span>
+            </span>
+          </div>
+        </div>
+        <ul class="flex flex-col gap-xs text-body-sm border-t border-outline-variant pt-md">
+          <li class="flex items-start gap-sm"><span class="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">local_mall</span><span x-text="pvWords(pv).tier"></span></li>
+          <li class="flex items-start gap-sm"><span class="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">diamond</span><span x-text="pvWords(pv).quarter"></span></li>
+          <li x-show="pvWords(pv).lastYear || pvWords(pv).stock" class="text-on-surface-variant pl-[26px]" x-text="[pvWords(pv).lastYear, pvWords(pv).stock].filter(Boolean).join(' · ')"></li>
+        </ul>
+      </div>
+    </template>
+  </a>
+
   <section aria-label="Today's summary" class="grid grid-cols-2 lg:grid-cols-4 gap-sm lg:gap-md">
     <template x-for="t in tiles()" :key="t.label">
       <a :href="t.href" :class="t.bg" class="rounded-xl p-lg flex flex-col gap-sm hover:opacity-95">
@@ -130,9 +160,10 @@
 <script>
   function todayPage() {
     return {
-      loaded: false, error: "",
+      loaded: false, error: "", pv: null,
       d: { counts: { today: 0 }, followUps: [], rewards: [], glance: { orders: 0, sales: 0, new_faces: 0 }, birthdays: [], recent: [] },
       async load() {
+        api("/pv/pulse").then((p) => (this.pv = p)).catch(() => {});
         try { this.d = await api("/today"); } catch (e) { this.error = e.message; }
         this.loaded = true;
       },

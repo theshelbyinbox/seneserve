@@ -11,6 +11,7 @@ import "./care";
 import "./rewards";
 import "./imports";
 import "./senegence";
+import "./goals";
 import "./square/connect";
 import "./square/sync";
 import "./square/invoice";

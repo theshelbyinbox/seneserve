@@ -14,6 +14,7 @@ const primary = [
   { key: "follow-ups", label: "Follow-Ups", icon: "chat_bubble_outline" },
 ];
 export const more = [
+  { key: "goals", label: "Goals", icon: "trending_up" },
   { key: "club", label: "30% Club", icon: "favorite" },
   { key: "gifts", label: "Gifts & Boxes", icon: "featured_seasonal_and_gifts" },
   { key: "win-back", label: "Win-Back", icon: "waving_hand" },
