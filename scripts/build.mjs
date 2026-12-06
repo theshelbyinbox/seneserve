@@ -74,7 +74,7 @@ function shell(active, focus = false) {
         </span>
         <span class="flex flex-col min-w-0">
           <span class="font-title text-title-md truncate" x-text="$store.me.name"></span>
-          <span class="font-body text-body-sm text-on-primary/70 truncate" x-text="$store.me.email"></span>
+          <span class="font-body text-body-sm text-on-primary/70 text-pretty break-words" x-text="$store.me.businessName || $store.me.email"></span>
         </span>
       </a>
     </div>

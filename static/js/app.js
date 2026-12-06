@@ -108,6 +108,21 @@ window.tint = (seed) => {
   return TINTS[h % TINTS.length];
 };
 
+// Each customer keeps her own avatar color (from her id, not her place in a list), with a ring, so two
+// people who share initials still look different at a glance.
+const AVATARS = [
+  "bg-pink-container text-on-pink-container ring-pink", "bg-sky-container text-on-sky-container ring-sky",
+  "bg-teal-container text-on-teal-container ring-teal", "bg-amber-container text-on-amber-container ring-amber",
+  "bg-primary-container text-on-primary-container ring-primary", "bg-secondary-container text-on-secondary-container ring-secondary",
+  "bg-tertiary-container text-on-tertiary-container ring-tertiary", "bg-warning-container text-on-warning-container ring-warning",
+];
+window.avatarCls = (p) => {
+  const seed = String((p && (p.customer_id || p.id)) || fullName(p || {}));
+  let h = 2166136261; // FNV-1a, so nearby ids still land on different colors
+  for (const ch of seed) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  return `${AVATARS[h % AVATARS.length]} ring-2 ring-offset-2 ring-offset-surface`;
+};
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 window.MONTHS = MONTHS;
 
@@ -238,7 +253,19 @@ window.FOLLOW_UP_WHY = {
   club: () => "Tell her about her 30% off",
   birthday: () => "Her birthday",
 };
-window.followUpWhy = (f) => (FOLLOW_UP_WHY[f.kind] || (() => "Check-in"))(f);
+/**
+ * Square bundle names carry their contents in parentheses: "Fireside Glam Lips Collection (Includes Plush
+ * Plum Glowify® Plumping Gloss...". Splits that into a title and a smaller "Includes ..." line.
+ */
+window.bundle = (name) => {
+  const s = String(name || "");
+  const m = s.match(/^(.*?)\s*[(\[]\s*(includes?:?\s*.*?)[)\]]?\s*$/i);
+  return m && m[1] ? { title: m[1].trim(), includes: m[2].replace(/^includes?:?\s*/i, "Includes ").trim() } : { title: s, includes: "" };
+};
+/** A list of item names ("A + B (Includes ...)") with the bundle contents left out. */
+window.itemTitles = (s) => String(s || "").split(" + ").map((n) => bundle(n).title).join(" + ");
+
+window.followUpWhy = (f) => (FOLLOW_UP_WHY[f.kind] || (() => "Check-in"))({ ...f, product: f.product ? bundle(f.product).title : f.product });
 
 /**
  * Lets her choose a photo, then crops it to the middle square and shrinks it to 320 px,

@@ -118,7 +118,7 @@
               <template x-for="o in orders" :key="o.id">
                 <a :href="'/order?id=' + o.id" class="py-md flex items-center justify-between gap-md hover:opacity-80">
                   <span class="flex flex-col gap-xs min-w-0">
-                    <span class="font-title text-title-md truncate" x-text="o.items.join(' + ') || 'Order'"></span>
+                    <span class="font-title text-title-md truncate" x-text="itemTitles(o.items.join(' + ')) || 'Order'"></span>
                     <span class="text-body-sm text-on-surface-variant" x-text="fmtDate(o.sold_on, true) + ' · ' + orderStep(o).label + (o.paid_at ? ' · Paid' : '')"></span>
                   </span>
                   <span class="flex items-center gap-xs">

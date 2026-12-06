@@ -66,7 +66,7 @@
       <a :href="'/customer?id=' + c.id"
          class="bg-surface-container-lowest border border-outline-variant rounded-xl p-lg lg:p-xl flex items-center justify-between gap-md hover:border-primary">
         <span class="flex items-center gap-md min-w-0">
-          <span class="w-11 h-11 rounded-full bg-surface-container border border-outline-variant text-on-surface flex items-center justify-center font-title text-title-md shrink-0 overflow-hidden">
+          <span :class="avatarCls(c)" class="w-11 h-11 rounded-full flex items-center justify-center font-title text-title-md shrink-0 overflow-hidden">
             <template x-if="c.photo_url"><img :src="c.photo_url" alt="" loading="lazy" class="w-full h-full object-cover"></template>
             <span x-show="!c.photo_url" x-text="initials(fullName(c))"></span>
           </span>
@@ -94,7 +94,7 @@
       <a :href="'/customer?id=' + c.id"
          class="grid grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,2fr)_100px_minmax(0,2fr)_90px_120px] items-center gap-md px-lg lg:px-xl py-md border-b border-outline-variant last:border-b-0 hover:bg-surface-container-low">
         <span class="flex items-center gap-md min-w-0">
-          <span class="w-9 h-9 rounded-full bg-surface-container border border-outline-variant flex items-center justify-center font-label text-label-md shrink-0 overflow-hidden">
+          <span :class="avatarCls(c)" class="w-9 h-9 rounded-full flex items-center justify-center font-label text-label-md shrink-0 overflow-hidden">
             <template x-if="c.photo_url"><img :src="c.photo_url" alt="" loading="lazy" class="w-full h-full object-cover"></template>
             <span x-show="!c.photo_url" x-text="initials(fullName(c))"></span>
           </span>
@@ -122,7 +122,7 @@
         </div>
         <template x-for="c in col.items.slice(0, col.shown)" :key="c.id">
           <a :href="'/customer?id=' + c.id" class="bg-surface-container-lowest border border-outline-variant rounded-lg p-md flex items-center gap-sm hover:border-primary">
-            <span class="w-9 h-9 rounded-full bg-surface-container border border-outline-variant flex items-center justify-center font-label text-label-md shrink-0 overflow-hidden">
+            <span :class="avatarCls(c)" class="w-9 h-9 rounded-full flex items-center justify-center font-label text-label-md shrink-0 overflow-hidden">
               <template x-if="c.photo_url"><img :src="c.photo_url" alt="" loading="lazy" class="w-full h-full object-cover"></template>
               <span x-show="!c.photo_url" x-text="initials(fullName(c))"></span>
             </span>
@@ -187,7 +187,7 @@
         return CUSTOMER_STATUS.active;
       },
       subline(c) {
-        return c.last_order_on ? fmtDate(c.last_order_on) + (c.last_item ? " · " + c.last_item : "") : (c.favorites || c.phone || c.email || "Add her favorites anytime");
+        return c.last_order_on ? fmtDate(c.last_order_on) + (c.last_item ? " · " + bundle(c.last_item).title : "") : (c.favorites || c.phone || c.email || "Add her favorites anytime");
       },
       listSubline(c) {
         if (this.sort === "club") return c.club_ready ? "30% ready" : Math.min(c.club_items, this.clubNeeded) + " of " + this.clubNeeded + " to 30%";

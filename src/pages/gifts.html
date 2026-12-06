@@ -38,7 +38,7 @@
           <template x-for="(g, i) in awards" :key="g.id">
             <label class="py-md flex items-center justify-between gap-md cursor-pointer">
               <span class="flex items-center gap-md min-w-0">
-                <span :class="tint(i).avatar" class="w-10 h-10 rounded-full border border-outline-variant flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(g))"></span>
+                <span :class="avatarCls(g)" class="w-10 h-10 rounded-full flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(g))"></span>
                 <span class="min-w-0">
                   <span class="block font-title text-title-md" x-text="shortName(g) + ' · ' + money(g.total_cents)"></span>
                   <span class="block text-body-sm text-on-surface-variant" x-text="money(g.tier_cents) + '+ Tier · ' + g.gift"></span>
@@ -84,7 +84,7 @@
         <article :class="tint(i).card" class="border rounded-xl p-lg flex flex-col gap-sm">
           <div class="flex items-center justify-between gap-md">
             <span class="flex items-center gap-sm min-w-0">
-              <span x-show="b.first_name" :class="tint(i).avatar" class="w-8 h-8 rounded-full border border-outline-variant flex items-center justify-center font-label text-label-md shrink-0" x-text="b.first_name ? initials(fullName(b)) : ''"></span>
+              <span x-show="b.first_name" :class="avatarCls(b)" class="w-8 h-8 rounded-full flex items-center justify-center font-label text-label-md shrink-0" x-text="b.first_name ? initials(fullName(b)) : ''"></span>
               <span class="font-title text-title-md truncate" x-text="b.first_name ? shortName(b) : 'Anyone'"></span>
             </span>
             <button type="button" @click="nextStatus(b)" :class="STATUS[b.status].cls" class="font-label text-label-md rounded-full px-md py-xs shrink-0" :title="'Tap to mark ' + STATUS[STATUS[b.status].next].label" x-text="STATUS[b.status].label"></button>
