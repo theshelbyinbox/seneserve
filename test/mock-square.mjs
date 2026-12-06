@@ -86,6 +86,7 @@ http.createServer(async (req, res) => {
       return remember(400, { errors: [{ code: "BAD_REQUEST", detail: "The provided order is already linked to an invoice or other entity" }] });
     }
     const inv = { id: "INV" + (++invoiceCount), version: 0, status: "DRAFT", order_id: body.invoice.order_id,
+                  delivery_method: body.invoice.delivery_method,
                   payer_ok: !!contacts.get(body.invoice.primary_recipient.customer_id) };
     invoices.set(inv.id, inv); log.push("INVOICE " + JSON.stringify(body.invoice));
     return remember(200, { invoice: inv });
@@ -101,8 +102,16 @@ http.createServer(async (req, res) => {
     if (inv) { orderState.set(inv.order_id, "CANCELED"); invoices.delete(inv.id); }
     log.push("DELETE " + p); return send(200, {});
   }
+  if (p.startsWith("/v2/invoices/") && req.method === "PUT") {
+    const inv = invoices.get(p.split("/")[3]);
+    if (!inv) return send(404, { errors: [{ detail: "not found" }] });
+    if (body.invoice.version !== inv.version) return send(400, { errors: [{ code: "VERSION_MISMATCH", detail: "Version mismatch" }] });
+    Object.assign(inv, { ...body.invoice, version: inv.version + 1 }); log.push("UPDATE " + p + " " + JSON.stringify(body.invoice));
+    return send(200, { invoice: inv });
+  }
   if (p.startsWith("/v2/invoices/")) {
     const inv = invoices.get(p.split("/")[3]);
+    if (inv && process.env.MOCK_HOLD_UNPAID) return send(200, { invoice: inv }); // leave it unpaid, for invoice tests
     return inv ? send(200, { invoice: { ...inv, status: inv.status === "UNPAID" ? "PAID" : inv.status, updated_at: now } }) : send(404, { errors: [{ detail: "not found" }] });
   }
   send(404, { errors: [{ detail: "mock: unknown " + p }] });
