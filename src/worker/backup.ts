@@ -33,6 +33,7 @@ const TABLES: [name: string, sql: string][] = [
   ["money_entries", "SELECT * FROM money_entries WHERE distributor_id = ?1 ORDER BY on_date"],
   ["recurring_expenses", "SELECT * FROM recurring_expenses WHERE distributor_id = ?1"],
   ["mileage", "SELECT * FROM mileage WHERE distributor_id = ?1 ORDER BY driven_on"],
+  ["check_ins", "SELECT * FROM check_ins WHERE distributor_id = ?1 ORDER BY checked_on"],
   ["imports", "SELECT * FROM imports WHERE distributor_id = ?1 ORDER BY created_at"],
 ];
 

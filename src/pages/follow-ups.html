@@ -3,6 +3,11 @@
   <header class="flex flex-col gap-sm pb-lg border-b border-outline-variant">
     <h1 class="font-display text-display-lg-mobile lg:text-display-lg">Follow-Ups</h1>
     <p class="text-body-sm text-on-surface-variant text-pretty">Your follow-ups stay personal. SeneServe reminds you, you send the message.</p>
+    <div class="flex items-center gap-md flex-wrap pt-xs">
+      <a href="/power-hour" class="bg-primary text-on-primary rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">bolt</span><span x-text="new Date().getDay() === 2 ? 'Start Tuesday Power Hour' : 'Start Power Hour'"></span></a>
+      <span x-show="brought && brought.cents" x-cloak class="text-body-sm text-on-surface-variant" x-text="brought ? 'Follow-ups brought in ' + money(brought.cents) + ' this month' : ''"></span>
+    </div>
   </header>
 
   <div role="tablist" aria-label="Follow-up queue" class="grid grid-cols-4 bg-surface-container-low border border-outline-variant rounded-full p-xs lg:max-w-[560px]">
@@ -76,7 +81,9 @@
     return {
       tab: query("tab") || "today", items: [], counts: {}, today: "", loaded: false, error: "",
       tabs: [{ key: "today", label: "Today" }, { key: "week", label: "This Week" }, { key: "later", label: "Later" }, { key: "done", label: "Done" }],
+      brought: null,
       async load() {
+        if (!this.brought) api("/follow-ups/brought-in").then((b) => (this.brought = b)).catch(() => {});
         try {
           const d = await api(`/follow-ups?tab=${this.tab}`);
           Object.assign(this, { items: d.items, counts: d.counts, today: d.today, error: "" });

@@ -20,6 +20,14 @@
       <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit_note</span><span class="font-label text-label-md">Follow-Up</span></a>
   </section>
 
+  <!-- Tuesday Power Hour -->
+  <a x-show="new Date().getDay() === 2 && loaded" x-cloak href="/power-hour" class="bg-sky-container text-on-sky-container rounded-xl p-lg flex items-center gap-md hover:opacity-95">
+    <span class="material-symbols-outlined icon-filled" aria-hidden="true">bolt</span>
+    <span class="flex-1 flex flex-col"><span class="font-title text-title-md">It's Tuesday Power Hour</span>
+      <span class="text-body-sm">One customer at a time, with everything you need to write a warm note.</span></span>
+    <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+  </a>
+
   <!-- Front-Load Day -->
   <a x-show="pv && pv.front_load_day" x-cloak href="/front-load" class="bg-amber-container text-on-amber-container rounded-xl p-xl flex items-center gap-lg hover:opacity-95">
     <span class="w-11 h-11 rounded-full bg-amber/20 flex items-center justify-center shrink-0"><span class="material-symbols-outlined icon-filled" aria-hidden="true">local_florist</span></span>
