@@ -1,5 +1,6 @@
 // Bringing past sales in: the Square CSV screen and the one-time spreadsheet script both use this.
 // D1's free plan allows 50 queries per request, so the page sends a handful of orders at a time.
+import { guessCategory } from "./catalog";
 import { route, readJson, type Ctx } from "./router";
 import { json, HttpError } from "./http";
 import { newId } from "./db";
@@ -132,9 +133,9 @@ route("POST", "/api/import/orders", async (ctx) => {
             pid = newId();
             const price = Math.round(Number(line.unit_price_cents) || 0);
             newProducts.push(ctx.db.prepare(
-              `INSERT INTO products (distributor_id, id, master_name, square_name, senegence_name, sku, price_cents)
-               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
-              pid, name, kind === "square_csv" ? name : null, kind === "sheet" ? name : null, sku, price,
+              `INSERT INTO products (distributor_id, id, master_name, square_name, senegence_name, sku, price_cents, category)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
+              pid, name, kind === "square_csv" ? name : null, kind === "sheet" ? name : null, sku, price, guessCategory(name),
             ));
             const p: Product = { id: pid, master_name: name, price_cents: price, days_to_reorder: null, counts_toward_club: 1, is_mini: 0 };
             look.productById.set(pid, p);
