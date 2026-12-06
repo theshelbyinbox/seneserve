@@ -19,10 +19,19 @@
     </template>
   </div>
 
+  <div x-show="tab !== 'done' && items.length" class="flex gap-sm overflow-x-auto -mx-lg px-lg lg:mx-0 lg:px-0 pb-xs" aria-label="Filter by type">
+    <template x-for="c in chips" :key="c.key">
+      <button type="button" @click="kind = c.key" :aria-pressed="kind === c.key"
+              :class="kind === c.key ? 'bg-secondary-container text-on-secondary-container border-secondary' : 'bg-surface-container-lowest text-on-surface-variant border-outline-variant'"
+              class="border rounded-full px-md py-xs min-h-9 font-label text-label-md whitespace-nowrap shrink-0"
+              x-text="c.label + ' (' + countKind(c.key) + ')'"></button>
+    </template>
+  </div>
+
   <template x-if="error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" x-text="error"></p></template>
 
   <section class="grid grid-cols-1 lg:grid-cols-2 gap-lg items-start" role="tabpanel">
-    <template x-for="(f, i) in items" :key="f.id">
+    <template x-for="(f, i) in shown()" :key="f.id">
       <article :class="cardTint(i)" class="border rounded-xl p-xl flex flex-col gap-md">
         <header class="flex items-start justify-between gap-md">
           <div class="flex items-center gap-md min-w-0">
@@ -35,6 +44,11 @@
           <a :href="'/customer?id=' + f.customer_id" class="bg-surface-container-lowest border border-outline-variant rounded-full px-md py-xs font-label text-label-md hover:border-primary shrink-0">Card</a>
         </header>
         <p class="font-label text-label-md" :class="tab === 'done' ? 'text-on-surface-variant' : 'text-primary'" x-text="whenText(f)"></p>
+        <ul x-show="f.reasons && f.reasons.length > 1" class="flex flex-col gap-xs text-body-sm text-on-surface-variant">
+          <template x-for="r in f.reasons.slice(1)" :key="r.kind + (r.product || '')">
+            <li class="flex items-start gap-xs"><span class="material-symbols-outlined text-[16px] mt-[2px]" aria-hidden="true">add</span><span x-text="'Also: ' + followUpWhy(r)"></span></li>
+          </template>
+        </ul>
 
         <template x-if="tab !== 'done'">
           <div class="flex flex-col gap-md">
@@ -43,9 +57,9 @@
               <textarea x-model="f.message" rows="3" class="field"></textarea>
             </label>
             <footer class="flex flex-wrap items-center gap-sm">
-              <button type="button" @click="copyText(f.message)" :class="tint(i).button" class="rounded-full px-lg py-sm min-h-10 font-label text-label-md">Copy Message</button>
-              <a x-show="f.phone" :href="smsLink(f.phone, f.message)" class="bg-surface-container-lowest border border-outline-variant rounded-full px-lg py-sm min-h-10 font-label text-label-md inline-flex items-center hover:border-primary">Text</a>
-              <a x-show="messengerHref(f.messenger_url)" :href="messengerHref(f.messenger_url)" target="_blank" rel="noopener" class="bg-surface-container-lowest border border-outline-variant rounded-full px-lg py-sm min-h-10 font-label text-label-md inline-flex items-center hover:border-primary">Messenger</a>
+              <button type="button" @click="copyAndDone(f)" :class="tint(i).button" class="rounded-full px-lg py-sm min-h-10 font-label text-label-md">Copy &amp; Mark Done</button>
+              <a x-show="f.phone" :href="smsLink(f.phone, f.message)" class="bg-surface-container-lowest border border-outline-variant rounded-full px-lg py-sm min-h-10 font-label text-label-md inline-flex items-center gap-xs hover:border-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">sms</span>Text</a>
+              <a x-show="messengerHref(f.messenger_url)" :href="messengerHref(f.messenger_url)" target="_blank" rel="noopener" class="bg-surface-container-lowest border border-outline-variant rounded-full px-lg py-sm min-h-10 font-label text-label-md inline-flex items-center gap-xs hover:border-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">forum</span>Open Messenger</a>
               <button type="button" @click="act(f, 'done')" class="bg-surface-container border border-outline-variant rounded-full px-lg py-sm min-h-10 font-label text-label-md hover:border-primary">Mark Done</button>
               <span class="relative" x-data="{ open: false }" @click.outside="open = false">
                 <button type="button" @click="open = !open" :aria-expanded="open" class="bg-surface-container text-on-surface-variant border border-outline-variant rounded-full px-md py-sm min-h-10 font-label text-label-md">Snooze</button>
@@ -79,7 +93,16 @@
 <script>
   function followUpsPage() {
     return {
-      tab: query("tab") || "today", items: [], counts: {}, today: "", loaded: false, error: "",
+      tab: query("tab") || "today", items: [], counts: {}, today: "", loaded: false, error: "", kind: "all",
+      chips: [{ key: "all", label: "All" }, { key: "follow_up_1", label: "4-day" }, { key: "follow_up_2", label: "4-week" },
+              { key: "follow_up_3", label: "4-month" }, { key: "run_out", label: "Running low" }],
+      hasKind(f, k) { return k === "all" || (f.reasons || [f]).some((r) => r.kind === k); },
+      shown() { return this.items.filter((f) => this.tab === "done" || this.hasKind(f, this.kind)); },
+      countKind(k) { return this.items.filter((f) => this.hasKind(f, k)).length; },
+      async copyAndDone(f) {
+        await copyText(f.message);
+        await this.act(f, "done");
+      },
       tabs: [{ key: "today", label: "Today" }, { key: "week", label: "This Week" }, { key: "later", label: "Later" }, { key: "done", label: "Done" }],
       brought: null,
       async load() {
@@ -99,7 +122,8 @@
       },
       async act(f, action, body = {}) {
         try {
-          await api(`/follow-ups/${f.id}/${action}`, { method: "POST", body });
+          if (action === "reopen") await api(`/follow-ups/${f.id}/reopen`, { method: "POST", body });
+          else await api("/follow-ups/bulk", { method: "POST", body: { ...body, ids: f.ids || [f.id], action } });
           toast(({ done: `Lovely. ${f.first_name}'s check-in is done.`, skip: "Skipped.", reopen: "Brought back.",
                    snooze: `Snoozed. We'll remind you again in ${body.days === 1 ? "a day" : body.days + " days"}.` })[action]);
           await this.load();

@@ -27,7 +27,7 @@
                 <span :class="tint(i).avatar" class="w-10 h-10 rounded-full border border-outline-variant flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(r))"></span>
                 <span class="min-w-0">
                   <span class="block font-title text-title-md truncate" x-text="shortName(r)"></span>
-                  <span class="block text-body-sm text-on-surface-variant" x-text="'Earned ' + fmtDate(r.earned_on) + ' · Expires ' + fmtDate(r.expires_on, true)"></span>
+                  <span class="block text-body-sm text-on-surface-variant" x-text="(r.count > 1 ? r.count + ' rewards · ' : '') + 'Earned ' + fmtDate(r.earned_on) + ' · Expires ' + fmtDate(r.expires_on, true)"></span>
                 </span>
               </a>
               <span class="font-label text-label-md bg-pink-container text-on-pink-container rounded-full px-md py-xs shrink-0">Not Notified</span>
@@ -81,7 +81,7 @@
             <div class="p-lg flex items-center justify-between gap-md">
               <a :href="'/customer?id=' + r.customer_id" class="min-w-0 hover:opacity-80">
                 <span class="block font-title text-title-md truncate" x-text="shortName(r)"></span>
-                <span class="block text-body-sm text-on-surface-variant" x-text="r.status === 'used' ? 'Used ' + fmtDate(r.used_on, true) : 'Ended ' + fmtDate(r.expires_on < today ? r.expires_on : today, true)"></span>
+                <span class="block text-body-sm text-on-surface-variant" x-text="(r.status === 'used' ? 'Used ' + fmtDate(r.used_on, true) : 'Ended ' + fmtDate(r.expires_on < today ? r.expires_on : today, true)) + (r.count > 1 ? ' · ' + r.count + ' past rewards' : '')"></span>
               </a>
               <span class="flex items-center gap-sm shrink-0">
                 <button x-show="r.status === 'archive' && r.expires_on >= today" type="button" @click="restore(r)" class="font-label text-label-md text-primary underline underline-offset-4">Restore</button>
@@ -105,7 +105,7 @@
         this.loaded = true;
       },
       async markNotified(r, quiet = false) {
-        try { await api(`/club/${r.id}/notified`, { method: "POST" }); if (!quiet) await this.load(); else setTimeout(() => this.load(), 500); }
+        try { await api("/club/bulk", { method: "POST", body: { ids: r.ids || [r.id], action: "notified" } }); if (!quiet) await this.load(); else setTimeout(() => this.load(), 500); }
         catch (e) { toast(e.message); }
       },
       async share(r) {
@@ -113,7 +113,7 @@
         await this.markNotified(r);
       },
       async archive(r) {
-        try { await api(`/club/${r.id}/archive`, { method: "POST" }); toast("Moved to Archive."); await this.load(); } catch (e) { toast(e.message); }
+        try { await api("/club/bulk", { method: "POST", body: { ids: r.ids || [r.id], action: "archive" } }); toast("Moved to Archive."); await this.load(); } catch (e) { toast(e.message); }
       },
       async restore(r) {
         try { await api(`/club/${r.id}/restore`, { method: "POST" }); toast("Restored."); await this.load(); } catch (e) { toast(e.message); }

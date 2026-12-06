@@ -35,6 +35,13 @@ TEMPLATES = {
     "club_earned": "Hi {first_name}! Good news: you've earned 30% off for the next two months, through {expires_on}. Thank you for being such a wonderful customer.",
     "club_expiring": "Hi {first_name}! A gentle reminder that your 30% off is good through {expires_on}. Let me know if there's anything you've had your eye on.",
 }
+# Starting ideas for each tier; she changes them in Settings > Gift tiers.
+GIFT_IDEAS = {
+    5000: "A deluxe sample duo and a handwritten note",
+    10000: "A full-size LipSense Gloss",
+    20000: "A full-size LipSense color and Gloss",
+    35000: "A mini beauty box picked just for her",
+}
 GIFT_TIERS = [5000, 10000, 20000, 35000]
 
 
@@ -75,7 +82,7 @@ def main():
                      f"({q(steady_id('mt_', d, kind))}, {q(d)}, {q(kind)}, {q(body)});")
     for cents in GIFT_TIERS:
         lines.append("INSERT OR IGNORE INTO gift_tiers (id, distributor_id, min_cents, gift) VALUES "
-                     f"({q(steady_id('gt_', d, str(cents)))}, {q(d)}, {cents}, 'A thank-you gift');")
+                     f"({q(steady_id('gt_', d, str(cents)))}, {q(d)}, {cents}, {q(GIFT_IDEAS.get(cents, 'A thank-you gift'))});")
 
     names = read_customers(args.customers) if args.customers else []
     for full in names:

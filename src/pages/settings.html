@@ -1,5 +1,5 @@
 <!--meta {"title": "Settings", "nav": "settings"} -->
-<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl pb-[150px] lg:pb-[110px]" x-data="settingsPage()" x-init="load()">
+<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl pb-[96px] lg:pb-3xl" x-data="settingsPage()" x-init="load()">
   <header class="flex flex-col gap-xs pb-lg border-b border-outline-variant">
     <span class="font-label text-label-md text-primary">More · Settings</span>
     <h1 class="font-display text-display-lg-mobile lg:text-display-lg">Settings</h1>
@@ -127,12 +127,16 @@
     </div>
   </template>
 
-  <div x-show="ready" class="fixed inset-x-0 bottom-[76px] lg:bottom-0 lg:left-64 z-10 bg-surface-container-lowest/95 backdrop-blur border-t border-outline-variant">
-    <div class="max-w-5xl px-lg lg:px-3xl py-md flex items-center justify-between gap-md">
-      <span class="text-body-sm text-on-surface-variant" x-text="dirty() ? 'You have changes to save.' : 'Everything is saved.'"></span>
-      <button type="button" @click="save()" :disabled="busy || !dirty()" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-12 font-label text-label-lg disabled:opacity-50" x-text="busy ? 'Saving...' : 'Save changes'"></button>
-    </div>
+  <!-- The save row sits in the page, below the last section. Only while there are unsaved changes does a
+       small Save pill float above the tab bar, so nothing covers the form the rest of the time. -->
+  <div x-show="ready" class="bg-surface-container-lowest border border-outline-variant rounded-xl px-lg py-md flex items-center justify-between gap-md">
+    <span class="text-body-sm text-on-surface-variant" x-text="dirty() ? 'You have changes to save.' : 'Everything is saved.'"></span>
+    <button type="button" @click="save()" :disabled="busy || !dirty()" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-12 font-label text-label-lg disabled:opacity-50" x-text="busy ? 'Saving...' : 'Save changes'"></button>
   </div>
+  <button x-show="ready && dirty()" x-cloak x-transition.opacity type="button" @click="save()" :disabled="busy"
+          class="fixed z-20 right-lg bottom-[96px] lg:bottom-xl bg-primary text-on-primary rounded-full px-xl py-sm min-h-12 shadow-lg font-label text-label-lg inline-flex items-center gap-xs disabled:opacity-60">
+    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">check</span><span x-text="busy ? 'Saving...' : 'Save changes'"></span>
+  </button>
 </main>
 <script>
   function settingsPage() {

@@ -61,7 +61,7 @@
       get statusLine() {
         if (!this.info.set_up) return "It takes about 5 minutes, once. After that it runs on its own every night.";
         if (!this.info.last_used_at) return "Your key is ready. The first backup happens when you run setUp in your Sheet.";
-        return `Last backup ${fmtDate(this.info.last_used_at.slice(0, 10), true)}, with ${this.info.last_rows} records.`;
+        return `Last backup ${fmtStamp(this.info.last_used_at, true)}, with ${this.info.last_rows} records.`;
       },
       async load() {
         try { this.info = await api("/backup"); this.ready = true; } catch (e) { this.error = e.message; }
