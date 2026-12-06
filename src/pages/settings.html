@@ -158,7 +158,7 @@
       zones: [["America/New_York", "Eastern"], ["America/Chicago", "Central"], ["America/Denver", "Mountain"], ["America/Phoenix", "Arizona"],
               ["America/Los_Angeles", "Pacific"], ["America/Anchorage", "Alaska"], ["Pacific/Honolulu", "Hawaii"]],
       templateKinds: [["follow_up_1", "First check-in"], ["follow_up_2", "Second check-in"], ["follow_up_3", "Third check-in"],
-                      ["run_out", "Running low"], ["win_back", "Win-back hello"], ["club_earned", "30% earned"], ["club_expiring", "30% expiring soon"]],
+                      ["run_out", "Running low"], ["win_back", "Win-back hello"], ["club_earned", "30% earned"], ["club_expiring", "30% expiring soon"], ["restock", "Front-Load restock note"]],
       async load() {
         try {
           const d = await api("/settings");

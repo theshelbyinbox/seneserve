@@ -44,3 +44,16 @@ test("levels, tiers and trips", () => {
   assert.equal(t.rows[0].pct, 71);
   assert.equal(shiftMonth("2026-01", -1), "2025-12");
 });
+
+test("front-load meter and day", async () => {
+  const { orderTier, isFrontLoadDay, parseTiers: pt } = await import("../src/worker/pv.ts");
+  const tiers = pt("20:0,30:100,40:300,50:750");
+  assert.deepEqual(orderTier(0, tiers).next, { pct: 30, min_pv: 100, to_go: 100 });
+  assert.equal(orderTier(31050, tiers).pct, 40);
+  assert.equal(orderTier(31050, tiers).next?.to_go, 439.5);
+  assert.equal(orderTier(80000, tiers).next, null);
+  assert.equal(orderTier(37500, tiers).fill_pct, 50);
+  assert.equal(isFrontLoadDay("2026-12-01", 1), true);
+  assert.equal(isFrontLoadDay("2026-12-02", 1), false);
+  assert.equal(isFrontLoadDay("2027-02-28", 31), true);
+});
