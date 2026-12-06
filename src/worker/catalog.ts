@@ -34,16 +34,31 @@ function category(v: unknown): string | null {
   return CATEGORIES.find((c) => c.toLowerCase() === t.toLowerCase()) ?? guessCategory(t);
 }
 
-/** Turns a CSV category like "Lip Color" or "Skin Care" into one of our pills. */
+/** Lower case, accents off ("EyeCrème" -> "eyecreme"), so names compare the way she reads them. */
+export const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/**
+ * Turns a name or CSV category like "Lip Color", "ShadowSense Moca" or "Skin Care" into one of our pills.
+ * Order matters: removers are Tools even though they say "lip", and "eye creme" is Skincare, not Eyes.
+ */
 export function guessCategory(raw: string): string {
-  const t = raw.toLowerCase();
-  if (/lip|gloss/.test(t)) return "Lips";
-  if (/eye|lash|brow|shadow|liner/.test(t)) return "Eyes";
-  if (/skin|derm|cleans|moistur|serum|cream/.test(t)) return "Skincare";
-  if (/face|foundation|blush|powder|makesense|bronz|primer/.test(t)) return "Face";
-  if (/tool|brush|remover|sponge|bag|accessor/.test(t)) return "Tools";
+  const t = plain(raw);
+  if (/gift\s*card|advent|\bfees?\b|shipping|handling|donation/.test(t)) return "Other";
+  if (/remover|brush|sponge|applicator|sharpener|mirror|\bbag\b|pouch|case|wipes|tool|accessor/.test(t)) return "Tools";
+  if (/eye\s*creme|eye\s*cream|eyecreme|eyecream|cleans|moistur|serum|creme|cream|derm|skin|mask|toner|peel|scrub|exfol|lotion|climate control|sunscreen|spf|hand\b|body|facial|anti-?aging|collagen|night|day\s*time/.test(t)) return "Skincare";
+  if (/lip|gloss|hydramatte|glowify|plump/.test(t)) return "Lips";
+  if (/eye|lash|brow|shadow|liner|mascara|kohl/.test(t)) return "Eyes";
+  if (/face|foundation|makesense|blush|powder|bronz|primer|highlight|contour|concealer|corrector|setting|translucent|bb\b|tint/.test(t)) return "Face";
   return "Other";
 }
+
+/** Things that look like a test entry rather than a product: "something", "test", "asdf". */
+export const looksLikeTest = (name: string) =>
+  /^(test(ing)?|something|asdf+|qwerty|sample item|item|new item|custom amount|xxx+|abc|foo|bar|placeholder)\b/i.test(name.trim()) || name.trim().length < 3;
+
+/** Two names for the same thing: same words, any order, accents and punctuation ignored. */
+export const duplicateKey = (name: string) =>
+  plain(name).replace(/®|™|&/g, " ").replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean).sort().join(" ");
 
 function validate(body: ProductInput) {
   const name = text(body.master_name, 160);
@@ -67,7 +82,7 @@ function validate(body: ProductInput) {
     wholesale: optional(body.wholesale_cents, "cost"),
     square: text(body.square_name, 160),
     senegence: text(body.senegence_name, 160),
-    category: category(body.category),
+    category: category(body.category) ?? guessCategory(name),
     line: text(body.line, 120),
     shade: text(body.shade, 80),
     sku: text(body.sku, 60),
@@ -87,6 +102,7 @@ route("GET", "/api/products", async (ctx) => {
   const where = ["distributor_id = ?1"];
   const params: unknown[] = [];
   if (ctx.url.searchParams.get("include") !== "inactive") where.push("active = 1");
+  if (ctx.url.searchParams.get("hide_zero") === "1") where.push("price_cents > 0");
   if (q) {
     params.push(`%${q}%`);
     const n = params.length + 1;
@@ -101,8 +117,10 @@ route("GET", "/api/products", async (ctx) => {
     `SELECT ${COLUMNS} FROM products WHERE ${where.join(" AND ")} ORDER BY lower(master_name) LIMIT 1000`,
     ...params,
   );
-  const total = await ctx.db.first<{ n: number }>("SELECT COUNT(*) AS n FROM products WHERE distributor_id = ?1 AND active = 1");
-  return json({ products, total: total?.n ?? 0, categories: CATEGORIES });
+  const total = await ctx.db.first<{ n: number; zero: number; archived: number }>(
+    "SELECT SUM(active = 1) AS n, SUM(active = 1 AND price_cents = 0) AS zero, SUM(active = 0) AS archived FROM products WHERE distributor_id = ?1",
+  );
+  return json({ products, total: total?.n ?? 0, zero: total?.zero ?? 0, archived: total?.archived ?? 0, categories: CATEGORIES });
 });
 
 // POST /api/products
@@ -131,6 +149,87 @@ route("PUT", "/api/products/:id", async (ctx) => {
   );
   if (!res.meta.changes) throw new HttpError(404, "We couldn't find that product.");
   return json({ id: ctx.params.id });
+});
+
+// GET /api/products/tidy  what a clean-up could fix: products to sort into categories, likely doubles, test entries
+route("GET", "/api/products/tidy", async (ctx) => {
+  const rows = await ctx.db.all<{ id: string; master_name: string; category: string | null; price_cents: number; sku: string | null; uses: number }>(
+    `SELECT p.id, p.master_name, p.category, p.price_cents, p.sku,
+            (SELECT COUNT(*) FROM order_items oi WHERE oi.distributor_id = ?1 AND oi.product_id = p.id) AS uses
+       FROM products p WHERE p.distributor_id = ?1 AND p.active = 1 LIMIT 2000`,
+  );
+  const sortable = rows.filter((r) => (r.category ?? "Other") === "Other" && guessCategory(r.master_name) !== "Other").length;
+  const groups = new Map<string, typeof rows>();
+  for (const r of rows) {
+    const k = duplicateKey(r.master_name);
+    if (!k) continue;
+    const g = groups.get(k);
+    if (g) g.push(r); else groups.set(k, [r]);
+  }
+  // In each group the most-used product is the one to keep; the rest can be merged into it.
+  const duplicates = [...groups.values()].filter((g) => g.length > 1)
+    .map((g) => g.sort((a, b) => b.uses - a.uses || a.master_name.length - b.master_name.length)).slice(0, 100);
+  const tests = rows.filter((r) => looksLikeTest(r.master_name)).slice(0, 100);
+  return json({ sortable, duplicates, tests });
+});
+
+// POST /api/products/auto-categorize  sorts products still marked Other (or blank) by their names
+route("POST", "/api/products/auto-categorize", async (ctx) => {
+  const rows = await ctx.db.all<{ id: string; master_name: string }>(
+    "SELECT id, master_name FROM products WHERE distributor_id = ?1 AND COALESCE(category, 'Other') = 'Other' LIMIT 2000",
+  );
+  const byCat = new Map<string, string[]>();
+  for (const r of rows) {
+    const c = guessCategory(r.master_name);
+    if (c === "Other") continue;
+    byCat.set(c, [...(byCat.get(c) ?? []), r.id]);
+  }
+  // A few statements, each well under D1's 100-parameter limit.
+  const st: D1PreparedStatement[] = [];
+  let sorted = 0;
+  for (const [c, ids] of byCat) {
+    for (let i = 0; i < ids.length; i += 90) {
+      const part = ids.slice(i, i + 90);
+      sorted += part.length;
+      st.push(ctx.db.prepare(
+        `UPDATE products SET category = ?2 WHERE distributor_id = ?1 AND id IN (${part.map((_, j) => `?${j + 3}`).join(",")})`, c, ...part,
+      ));
+    }
+  }
+  if (st.length) await ctx.db.batch(st);
+  return json({ sorted });
+});
+
+// POST /api/products/:id/merge  { into }  moves every order line, reminder and sample to the product she keeps,
+// then archives this one. Nothing is deleted, so past orders keep their names and totals.
+route("POST", "/api/products/:id/merge", async (ctx) => {
+  const { into } = await readJson<{ into?: string }>(ctx.request);
+  if (!into || into === ctx.params.id) throw new HttpError(400, "Which product should this one merge into?");
+  const both = await ctx.db.all<{ id: string; square_variation_id: string | null; sku: string | null }>(
+    "SELECT id, square_variation_id, sku FROM products WHERE distributor_id = ?1 AND id IN (?2, ?3)", ctx.params.id, into,
+  );
+  const from = both.find((p) => p.id === ctx.params.id), to = both.find((p) => p.id === into);
+  if (!from || !to) throw new HttpError(404, "We couldn't find one of those products.");
+  const move = (table: string) =>
+    ctx.db.prepare(`UPDATE ${table} SET product_id = ?3 WHERE distributor_id = ?1 AND product_id = ?2`, from.id, to.id);
+  const st = [move("order_items"), move("follow_ups"), move("samples"), move("senegence_order_lines"),
+    ctx.db.prepare("UPDATE products SET active = 0, square_variation_id = NULL WHERE distributor_id = ?1 AND id = ?2", from.id)];
+  // Square keeps selling the old variation, so the kept product takes over its link (and SKU) if it has none.
+  if (from.square_variation_id && !to.square_variation_id) {
+    st.push(ctx.db.prepare("UPDATE products SET square_variation_id = ?3 WHERE distributor_id = ?1 AND id = ?2", to.id, from.square_variation_id));
+  }
+  if (from.sku && !to.sku) st.push(ctx.db.prepare("UPDATE products SET sku = ?3 WHERE distributor_id = ?1 AND id = ?2", to.id, from.sku));
+  await ctx.db.batch(st);
+  return json({ ok: true });
+});
+
+// POST /api/products/archive  { ids }  tucks test entries away (they stay on past orders)
+route("POST", "/api/products/archive", async (ctx) => {
+  const { ids } = await readJson<{ ids?: unknown[] }>(ctx.request);
+  const list = [...new Set((ids ?? []).filter((x): x is string => typeof x === "string"))].slice(0, 90);
+  if (!list.length) throw new HttpError(400, "Which products?");
+  await ctx.db.run(`UPDATE products SET active = 0 WHERE distributor_id = ?1 AND id IN (${list.map((_, i) => `?${i + 2}`).join(",")})`, ...list);
+  return json({ ok: true });
 });
 
 // POST /api/products/:id/club  { counts }  the quick toggle on each card

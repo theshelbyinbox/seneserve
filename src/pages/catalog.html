@@ -43,44 +43,115 @@
     </label>
   </section>
 
-  <div class="flex gap-sm overflow-x-auto -mx-lg px-lg lg:mx-0 lg:px-0 lg:flex-wrap pb-xs" role="group" aria-label="Filter by category">
-    <template x-for="c in ['All', ...categories]" :key="c">
-      <button type="button" @click="category = c; load()" :aria-pressed="category === c"
-              :class="category === c ? 'bg-primary text-on-primary border-primary' : 'bg-surface-container-low border-outline-variant hover:border-primary'"
-              class="border rounded-full px-lg py-sm whitespace-nowrap font-label text-label-md" x-text="c"></button>
-    </template>
+  <!-- Tidy up: shown while there is something to sort, merge or tuck away -->
+  <section x-show="tidy && (tidy.sortable || tidy.duplicates.length || tidy.tests.length)" x-cloak
+           class="bg-amber-container/60 border border-amber/25 rounded-xl p-xl flex flex-col gap-md">
+    <div class="flex items-start gap-md">
+      <span class="w-11 h-11 rounded-full bg-amber-container text-on-amber-container flex items-center justify-center shrink-0">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">auto_fix_high</span></span>
+      <div class="flex flex-col gap-xs">
+        <h2 class="font-title text-title-lg">Tidy your catalog</h2>
+        <p class="text-body-sm text-on-surface-variant text-pretty">Nothing is deleted. Merged and tucked-away products stay on past orders, and you can bring them back with Show archived.</p>
+      </div>
+    </div>
+    <div x-show="tidy && tidy.sortable" class="bg-surface-container-lowest/80 rounded-lg p-md flex items-center justify-between gap-md">
+      <span class="text-body-md" x-text="tidy ? tidy.sortable + ' products are still in Other but their names say Lips, Eyes, Face, Skincare or Tools.' : ''"></span>
+      <button type="button" @click="autoSort()" :disabled="tidyBusy" class="bg-primary text-on-primary rounded-full px-lg py-sm min-h-10 font-label text-label-md shrink-0 disabled:opacity-60">Sort them</button>
+    </div>
+    <div x-show="tidy && tidy.duplicates.length" class="bg-surface-container-lowest/80 rounded-lg p-md flex flex-col gap-sm">
+      <button type="button" @click="showDupes = !showDupes" class="flex items-center justify-between gap-md text-left" :aria-expanded="showDupes">
+        <span class="text-body-md" x-text="tidy ? tidy.duplicates.length + (tidy.duplicates.length === 1 ? ' product looks' : ' products look') + ' doubled, like EyeCreme and EyeCrème.' : ''"></span>
+        <span class="font-label text-label-md text-primary shrink-0" x-text="showDupes ? 'Hide' : 'Review'"></span>
+      </button>
+      <template x-if="showDupes">
+        <div class="flex flex-col divide-y divide-outline-variant">
+          <template x-for="g in tidy.duplicates" :key="g[0].id">
+            <div class="py-sm flex flex-col gap-xs">
+              <span class="font-title text-title-md" x-text="'Keep: ' + g[0].master_name + ' · ' + money(g[0].price_cents)"></span>
+              <template x-for="d in g.slice(1)" :key="d.id">
+                <div class="flex items-center justify-between gap-md pl-md">
+                  <span class="text-body-sm text-on-surface-variant" x-text="d.master_name + ' · ' + money(d.price_cents) + ' · on ' + d.uses + (d.uses === 1 ? ' order line' : ' order lines')"></span>
+                  <button type="button" @click="merge(d, g[0])" :disabled="tidyBusy" class="bg-surface-container border border-outline-variant rounded-full px-md py-xs min-h-9 font-label text-label-md shrink-0 hover:border-primary">Merge</button>
+                </div>
+              </template>
+            </div>
+          </template>
+        </div>
+      </template>
+    </div>
+    <div x-show="tidy && tidy.tests.length" class="bg-surface-container-lowest/80 rounded-lg p-md flex items-center justify-between gap-md">
+      <span class="text-body-md" x-text="tidy ? 'Looks like test entries: ' + tidy.tests.map((t) => t.master_name + ' (' + money(t.price_cents) + ')').join(', ') : ''"></span>
+      <button type="button" @click="archiveTests()" :disabled="tidyBusy" class="bg-surface-container border border-outline-variant rounded-full px-lg py-sm min-h-10 font-label text-label-md shrink-0 hover:border-primary">Tuck away</button>
+    </div>
+  </section>
+
+  <!-- Search and categories stay in reach while she scrolls -->
+  <div class="sticky top-0 z-10 -mx-lg px-lg lg:-mx-3xl lg:px-3xl py-sm bg-surface/95 backdrop-blur border-b border-outline-variant flex flex-col gap-sm">
+    <div class="flex gap-sm overflow-x-auto pb-xs" role="group" aria-label="Filter by category">
+      <template x-for="c in ['All', ...categories]" :key="c">
+        <button type="button" @click="category = c; load()" :aria-pressed="category === c"
+                :class="category === c ? 'bg-primary text-on-primary border-primary' : 'bg-surface-container-low border-outline-variant hover:border-primary'"
+                class="border rounded-full px-lg py-sm whitespace-nowrap font-label text-label-md" x-text="c + (counts[c] ? ' ' + counts[c] : '')"></button>
+      </template>
+    </div>
+    <div class="flex items-center gap-lg flex-wrap text-body-sm">
+      <label class="inline-flex items-center gap-xs cursor-pointer"><input type="checkbox" x-model="hideZero" @change="load()" class="rounded border-outline-variant text-primary w-4 h-4">
+        <span x-text="'Hide $0 items' + (zero ? ' (' + zero + ')' : '')"></span></label>
+      <label class="inline-flex items-center gap-xs cursor-pointer"><input type="checkbox" x-model="showArchived" @change="load()" class="rounded border-outline-variant text-primary w-4 h-4">
+        <span x-text="'Show archived' + (archived ? ' (' + archived + ')' : '')"></span></label>
+      <span class="text-on-surface-variant ml-auto" x-show="loaded" x-text="products.length === 1 ? '1 shown' : products.length + ' shown'"></span>
+    </div>
   </div>
 
   <template x-if="error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" x-text="error"></p></template>
 
-  <section aria-label="Products" class="grid grid-cols-1 lg:grid-cols-2 gap-md items-stretch">
-    <template x-for="(p, i) in products" :key="p.id">
-      <article :class="tint(i).card" class="border rounded-xl p-lg lg:p-xl flex flex-col gap-md">
-        <div class="flex items-start justify-between gap-md">
-          <button type="button" @click="openEdit(p)" class="text-left flex flex-col gap-xs min-w-0 hover:opacity-80">
-            <span class="font-title text-title-md text-pretty" x-text="p.master_name"></span>
-            <span class="text-body-sm text-on-surface-variant" x-text="p.days_to_reorder ? 'Reorder about every ' + p.days_to_reorder + ' days' : 'No run-out reminder'"></span>
-            <span x-show="p.pv_x100 || p.wholesale_cents" class="text-body-sm text-on-surface-variant tabular-nums"
-                  x-text="[p.pv_x100 ? fmtPv(p.pv_x100) + ' PV' : '', p.wholesale_cents ? 'Your cost ' + money(p.wholesale_cents) : ''].filter(Boolean).join(' · ')"></span>
-          </button>
-          <span class="font-title text-title-md tabular-nums shrink-0" x-text="money(p.price_cents)"></span>
-        </div>
-        <dl class="grid grid-cols-3 gap-sm text-body-sm border-t border-outline-variant pt-md">
-          <div class="flex flex-col min-w-0"><dt class="font-label text-label-md text-on-surface-variant">Square name</dt><dd class="truncate" x-text="p.square_name || '-'"></dd></div>
-          <div class="flex flex-col min-w-0"><dt class="font-label text-label-md text-on-surface-variant">SKU</dt><dd class="truncate font-mono text-[13px]" x-text="p.sku || '-'"></dd></div>
-          <div class="flex flex-col min-w-0"><dt class="font-label text-label-md text-on-surface-variant">Category</dt><dd class="truncate" x-text="p.category || 'Other'"></dd></div>
-        </dl>
-        <label class="flex items-center justify-between gap-md cursor-pointer">
-          <span class="font-label text-label-md">Counts toward 30% Club</span>
-          <span class="relative inline-flex">
-            <input type="checkbox" class="peer sr-only" :checked="!!p.counts_toward_club" @change="toggleClub(p, $event.target.checked)">
-            <span class="w-11 h-6 rounded-full bg-surface-container-high peer-checked:bg-teal transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-primary"></span>
-            <span class="absolute left-0.5 top-0.5 w-5 h-5 rounded-full bg-surface-container-lowest shadow transition-transform peer-checked:translate-x-5"></span>
+  <!-- One collapsible section per category, so 400+ products never make one endless list -->
+  <div class="flex flex-col gap-md" aria-label="Products">
+    <template x-for="g in groups()" :key="g.name">
+      <section class="flex flex-col gap-md">
+        <button type="button" @click="toggle(g.name)" :aria-expanded="isOpen(g.name)"
+                class="flex items-center justify-between gap-md bg-surface-container-low border border-outline-variant rounded-xl px-lg py-md hover:border-primary">
+          <span class="font-headline text-headline-md" x-text="g.name"></span>
+          <span class="flex items-center gap-sm text-on-surface-variant">
+            <span class="font-label text-label-md" x-text="g.items.length === 1 ? '1 product' : g.items.length + ' products'"></span>
+            <span class="material-symbols-outlined transition-transform" :class="isOpen(g.name) && 'rotate-180'" aria-hidden="true">expand_more</span>
           </span>
-        </label>
-      </article>
+        </button>
+        <div x-show="isOpen(g.name)" class="grid grid-cols-1 lg:grid-cols-2 gap-md items-stretch">
+          <template x-for="(p, i) in g.items.slice(0, limitFor(g.name))" :key="p.id">
+          <article :class="tint(i).card" class="border rounded-xl p-lg flex flex-col gap-sm">
+            <div class="flex items-start justify-between gap-md">
+              <button type="button" @click="openEdit(p)" class="text-left flex flex-col gap-xs min-w-0 hover:opacity-80">
+                <span class="font-title text-title-md text-pretty" x-text="p.master_name"></span>
+                <span class="text-body-sm text-on-surface-variant" x-show="p.days_to_reorder" x-text="'Reorder about every ' + p.days_to_reorder + ' days'"></span>
+                <span x-show="p.pv_x100 || p.wholesale_cents" class="text-body-sm text-on-surface-variant tabular-nums"
+                      x-text="[p.pv_x100 ? fmtPv(p.pv_x100) + ' PV' : '', p.wholesale_cents ? 'Your cost ' + money(p.wholesale_cents) : ''].filter(Boolean).join(' · ')"></span>
+              </button>
+              <span class="font-title text-title-md tabular-nums shrink-0" x-text="money(p.price_cents)"></span>
+            </div>
+            <p class="flex flex-wrap gap-xs text-body-sm">
+              <span class="bg-surface-container-lowest/80 border border-outline-variant rounded-full px-sm py-[2px]" x-text="p.category || 'Other'"></span>
+              <span x-show="p.sku" class="bg-surface-container-lowest/80 border border-outline-variant rounded-full px-sm py-[2px] font-mono text-[12px]" x-text="'SKU ' + p.sku"></span>
+              <span x-show="p.square_name && p.square_name !== p.master_name" class="bg-surface-container-lowest/80 border border-outline-variant rounded-full px-sm py-[2px] truncate max-w-full" x-text="'Square: ' + p.square_name"></span>
+              <span x-show="!p.active" class="bg-surface-container border border-outline-variant rounded-full px-sm py-[2px]">Archived</span>
+            </p>
+            <label class="flex items-center justify-between gap-md cursor-pointer">
+              <span class="font-label text-label-md">Counts toward 30% Club</span>
+              <span class="relative inline-flex">
+                <input type="checkbox" class="peer sr-only" :checked="!!p.counts_toward_club" @change="toggleClub(p, $event.target.checked)">
+                <span class="w-11 h-6 rounded-full bg-surface-container-high peer-checked:bg-teal transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-primary"></span>
+                <span class="absolute left-0.5 top-0.5 w-5 h-5 rounded-full bg-surface-container-lowest shadow transition-transform peer-checked:translate-x-5"></span>
+              </span>
+            </label>
+          </article>
+          </template>
+        </div>
+        <button x-show="isOpen(g.name) && g.items.length > limitFor(g.name)" type="button" @click="more[g.name] = limitFor(g.name) + 24"
+                class="self-center bg-surface-container-lowest border border-outline-variant rounded-full px-xl py-sm min-h-11 font-label text-label-md hover:border-primary"
+                x-text="'Show more (' + (g.items.length - limitFor(g.name)) + ' left)'"></button>
+      </section>
     </template>
-  </section>
+  </div>
 
   <template x-if="loaded && !products.length && !error">
     <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-sm items-start">
@@ -147,12 +218,47 @@
 <script>
   function catalogPage() {
     return {
-      q: "", category: "All", categories: [], products: [], total: 0, loaded: false, error: "",
+      q: "", category: "All", categories: [], products: [], total: 0, zero: 0, archived: 0, counts: {}, loaded: false, error: "",
+      hideZero: true, showArchived: false, open: {}, more: {}, tidy: null, tidyBusy: false, showDupes: false,
+      groups() {
+        // A search or a chosen category shows one open list; otherwise one section per category.
+        if (this.q || this.category !== "All") return [{ name: this.category !== "All" ? this.category : "Results", items: this.products }];
+        return this.categories.map((c) => ({ name: c, items: this.products.filter((p) => (p.category || "Other") === c) })).filter((g) => g.items.length);
+      },
+      isOpen(name) { return name === "Results" || this.category !== "All" || !!this.open[name]; },
+      toggle(name) { this.open = { ...this.open, [name]: !this.open[name] }; },
+      limitFor(name) { return this.more[name] || 24; },
+      async loadTidy() { try { this.tidy = await api("/products/tidy"); } catch { this.tidy = null; } },
+      async autoSort() {
+        this.tidyBusy = true;
+        try { const r = await api("/products/auto-categorize", { method: "POST" }); toast(`Sorted ${r.sorted} products into categories.`); await this.load(); }
+        catch (e) { toast(e.message); }
+        this.tidyBusy = false;
+      },
+      async merge(from, into) {
+        this.tidyBusy = true;
+        try { await api(`/products/${from.id}/merge`, { method: "POST", body: { into: into.id } }); toast(`Merged into ${into.master_name}.`); await this.load(); }
+        catch (e) { toast(e.message); }
+        this.tidyBusy = false;
+      },
+      async archiveTests() {
+        this.tidyBusy = true;
+        try { await api("/products/archive", { method: "POST", body: { ids: this.tidy.tests.map((t) => t.id) } }); toast("Tucked away. Find them under Show archived."); await this.load(); }
+        catch (e) { toast(e.message); }
+        this.tidyBusy = false;
+      },
       editing: null, formError: "", busy: false, importing: false, importMsg: "",
       async load() {
         try {
-          const d = await api(`/products?q=${encodeURIComponent(this.q)}&category=${encodeURIComponent(this.category)}`);
-          Object.assign(this, { products: d.products, total: d.total, categories: d.categories, error: "" });
+          const d = await api(`/products?q=${encodeURIComponent(this.q)}&category=${encodeURIComponent(this.category)}`
+            + (this.hideZero ? "&hide_zero=1" : "") + (this.showArchived ? "&include=inactive" : ""));
+          Object.assign(this, { products: d.products, total: d.total, zero: d.zero, archived: d.archived, categories: d.categories, error: "" });
+          if (this.category === "All" && !this.q) {
+            const counts = { All: d.products.length };
+            for (const p of d.products) counts[p.category || "Other"] = (counts[p.category || "Other"] || 0) + 1;
+            this.counts = counts;
+          }
+          this.loadTidy();
         } catch (e) { this.error = e.message; }
         this.loaded = true;
       },
