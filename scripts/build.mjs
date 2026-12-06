@@ -17,6 +17,7 @@ export const more = [
   { key: "club", label: "30% Club", icon: "favorite" },
   { key: "gifts", label: "Gifts & Boxes", icon: "featured_seasonal_and_gifts" },
   { key: "win-back", label: "Win-Back", icon: "waving_hand" },
+  { key: "senegence", label: "SeneGence Orders", icon: "content_paste" },
   { key: "catalog", label: "Product Catalog", icon: "inventory_2" },
   { key: "square", label: "Square Sync", icon: "sync" },
   { key: "settings", label: "Settings", icon: "settings" },

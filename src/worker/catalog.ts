@@ -17,6 +17,8 @@ interface ProductInput {
   counts_toward_club?: boolean | number;
   is_mini?: boolean | number;
   active?: boolean | number;
+  pv_x100?: number | null;
+  wholesale_cents?: number | null;
 }
 
 const text = (v: unknown, max = 200) => {
@@ -53,8 +55,16 @@ function validate(body: ProductInput) {
     days = Math.round(Number(body.days_to_reorder));
     if (!Number.isFinite(days) || days < 1 || days > 730) throw new HttpError(400, "Days to reorder should be between 1 and 730.");
   }
+  const optional = (v: unknown, what: string) => {
+    if (v === null || v === undefined || String(v) === "") return null;
+    const n = Math.round(Number(v));
+    if (!Number.isFinite(n) || n < 0 || n > 10_000_00) throw new HttpError(400, `That ${what} doesn't look right.`);
+    return n;
+  };
   return {
     name, price, days,
+    pv: optional(body.pv_x100, "PV"),
+    wholesale: optional(body.wholesale_cents, "cost"),
     square: text(body.square_name, 160),
     senegence: text(body.senegence_name, 160),
     category: category(body.category),
@@ -68,7 +78,7 @@ function validate(body: ProductInput) {
 }
 
 const COLUMNS = `id, master_name, square_name, senegence_name, category, line, shade, sku, price_cents,
-                 days_to_reorder, counts_toward_club, is_mini, active, square_variation_id`;
+                 days_to_reorder, counts_toward_club, is_mini, active, square_variation_id, pv_x100, wholesale_cents, wholesale_on`;
 
 // GET /api/products?q=&category=&include=inactive
 route("GET", "/api/products", async (ctx) => {
@@ -101,9 +111,9 @@ route("POST", "/api/products", async (ctx) => {
   const id = newId();
   await ctx.db.run(
     `INSERT INTO products (distributor_id, id, master_name, square_name, senegence_name, category, line, shade, sku,
-                           price_cents, days_to_reorder, counts_toward_club, is_mini, active)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)`,
-    id, v.name, v.square, v.senegence, v.category, v.line, v.shade, v.sku, v.price, v.days, v.club, v.mini, v.active,
+                           price_cents, days_to_reorder, counts_toward_club, is_mini, active, pv_x100, wholesale_cents)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)`,
+    id, v.name, v.square, v.senegence, v.category, v.line, v.shade, v.sku, v.price, v.days, v.club, v.mini, v.active, v.pv, v.wholesale,
   );
   return json({ id }, 201);
 });
@@ -113,9 +123,11 @@ route("PUT", "/api/products/:id", async (ctx) => {
   const v = validate(await readJson<ProductInput>(ctx.request));
   const res = await ctx.db.run(
     `UPDATE products SET master_name = ?3, square_name = ?4, senegence_name = ?5, category = ?6, line = ?7, shade = ?8,
-            sku = ?9, price_cents = ?10, days_to_reorder = ?11, counts_toward_club = ?12, is_mini = ?13, active = ?14
+            sku = ?9, price_cents = ?10, days_to_reorder = ?11, counts_toward_club = ?12, is_mini = ?13, active = ?14,
+            pv_x100 = ?15, wholesale_cents = ?16
       WHERE distributor_id = ?1 AND id = ?2`,
     ctx.params.id, v.name, v.square, v.senegence, v.category, v.line, v.shade, v.sku, v.price, v.days, v.club, v.mini, v.active,
+    v.pv, v.wholesale,
   );
   if (!res.meta.changes) throw new HttpError(404, "We couldn't find that product.");
   return json({ id: ctx.params.id });
