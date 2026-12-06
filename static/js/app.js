@@ -222,3 +222,33 @@ window.pickPhoto = () => new Promise((resolve, reject) => {
   });
   input.click();
 });
+
+/** Which view a page opens in: ?view= first, then the one she used last on this device. */
+window.savedView = (page, allowed, fallback) => {
+  const fromUrl = query("view");
+  if (allowed.includes(fromUrl)) return fromUrl;
+  try {
+    const saved = localStorage.getItem(`seneserve-view-${page}`);
+    if (allowed.includes(saved)) return saved;
+  } catch {}
+  return fallback;
+};
+window.rememberView = (page, view) => {
+  try { localStorage.setItem(`seneserve-view-${page}`, view); } catch {}
+  const u = new URL(location.href);
+  u.searchParams.set("view", view);
+  history.replaceState(null, "", u);
+};
+window.rememberSort = (page, sort) => { try { localStorage.setItem(`seneserve-sort-${page}`, sort); } catch {} };
+window.savedSort = (page, allowed, fallback) => {
+  try { const s = localStorage.getItem(`seneserve-sort-${page}`); if (allowed.includes(s)) return s; } catch {}
+  return fallback;
+};
+
+/** Local calendar dates, as ISO text. */
+window.isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+window.dayFrom = (iso) => { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d, 12); };
+window.shiftDays = (iso, n) => { const d = dayFrom(iso); d.setDate(d.getDate() + n); return isoDay(d); };
+/** Weeks start on Monday, so a whole working week (and its weekend) sits together. */
+window.WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+window.weekdayIndex = (iso) => (dayFrom(iso).getDay() + 6) % 7;
