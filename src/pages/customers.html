@@ -37,7 +37,7 @@
           </button>
         </template>
       </div>
-      <label x-show="view === 'list'" x-cloak class="flex items-center gap-xs">
+      <label x-show="view !== 'board'" x-cloak class="flex items-center gap-xs">
         <span class="font-label text-label-md text-on-surface-variant whitespace-nowrap">Sort by</span>
         <select x-model="sort" @change="rememberSort('customers', sort)"
                 class="bg-surface-container-lowest border border-outline-variant rounded-full py-xs pl-md pr-2xl min-h-9 text-body-sm focus:border-primary focus:ring-0">
@@ -62,7 +62,7 @@
 
   <!-- Cards -->
   <section x-show="view === 'cards'" aria-label="Customer directory" class="grid grid-cols-1 lg:grid-cols-2 gap-md items-stretch">
-    <template x-for="c in customers" :key="c.id">
+    <template x-for="c in sorted()" :key="c.id">
       <a :href="'/customer?id=' + c.id"
          class="bg-surface-container-lowest border border-outline-variant rounded-xl p-lg lg:p-xl flex items-center justify-between gap-md hover:border-primary">
         <span class="flex items-center gap-md min-w-0">
@@ -158,11 +158,11 @@
     none: { key: "none", label: "No orders yet", cls: "bg-surface-container text-on-surface-variant" },
   };
   const CUSTOMER_SORTS = [
+    { key: "recent", label: "Most recent order" },
+    { key: "club", label: "Closest to 30%" },
     { key: "name", label: "Name, A to Z" },
     { key: "name_desc", label: "Name, Z to A" },
-    { key: "recent", label: "Newest order first" },
     { key: "longest", label: "Longest since an order" },
-    { key: "club", label: "Closest to 30%" },
     { key: "status", label: "Status" },
   ];
   function customersPage() {
@@ -175,7 +175,7 @@
       ],
       view: savedView("customers", ["cards", "list", "board"], "cards"),
       sorts: CUSTOMER_SORTS,
-      sort: savedSort("customers", CUSTOMER_SORTS.map((s) => s.key), "name"),
+      sort: savedSort("customers", CUSTOMER_SORTS.map((s) => s.key), "recent"),
       more: {},
       setView(v) { this.view = v; rememberView("customers", v); },
       // One tag per card, most useful first. The color lives in the tag, so the cards stay calm.

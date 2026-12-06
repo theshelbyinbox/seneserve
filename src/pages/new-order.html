@@ -1,4 +1,4 @@
-<!--meta {"title": "New Order", "nav": "orders"} -->
+<!--meta {"title": "New Order", "nav": "orders", "focus": true} -->
 <div x-data="newOrder()" x-init="init()" class="max-w-5xl">
   <header class="px-lg lg:px-3xl pt-xl lg:pt-3xl pb-md flex flex-col gap-md border-b border-outline-variant">
     <div class="flex items-center justify-between gap-md">
@@ -17,7 +17,7 @@
     </div>
   </header>
 
-  <main class="px-lg py-xl lg:p-3xl flex flex-col gap-xl pb-[150px] lg:pb-[120px]">
+  <main class="px-lg py-xl lg:p-3xl flex flex-col gap-xl pb-[120px]">
     <template x-if="error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" role="alert" x-text="error"></p></template>
 
     <!-- Step 1: who -->
@@ -26,7 +26,7 @@
         <label class="relative flex items-center flex-1">
           <span class="sr-only">Search customers</span>
           <span class="material-symbols-outlined text-[18px] text-on-surface-variant absolute left-4 pointer-events-none" aria-hidden="true">search</span>
-          <input type="search" x-model="q" @input.debounce.250ms="loadCustomers()" placeholder="Search by name or phone..."
+          <input type="search" x-ref="customerSearch" x-model="q" @input.debounce.250ms="loadCustomers()" placeholder="Search by name or phone..."
                  class="w-full bg-surface-container-low border border-outline-variant rounded-full pl-11 pr-lg py-sm min-h-11 text-body-md placeholder:text-on-surface-variant focus:border-primary focus:ring-0">
         </label>
         <button type="button" @click="adding = !adding; $nextTick(() => adding && $refs.newName.focus())" class="bg-surface-container-low border border-outline-variant rounded-full px-lg min-h-11 inline-flex items-center gap-xs hover:border-primary shrink-0">
@@ -40,11 +40,12 @@
           <input x-model="newCustomer.phone" type="tel" inputmode="tel" placeholder="(555) 014-8821" class="field"></label>
         <button type="submit" :disabled="busy" class="bg-primary text-on-primary rounded-full px-lg py-sm min-h-11 font-label text-label-md">Add her</button>
       </form>
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-md" role="radiogroup" aria-label="Customer">
+      <p class="text-body-sm text-on-surface-variant -mt-sm">Tap a name to start her order.</p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-sm" role="radiogroup" aria-label="Customer">
         <template x-for="(c, i) in customers" :key="c.id">
-          <button type="button" role="radio" :aria-checked="customer && customer.id === c.id" @click="pickCustomer(c)"
+          <button type="button" role="radio" :aria-checked="customer && customer.id === c.id" @click="pickCustomer(c, true)"
                   :class="customer && customer.id === c.id ? 'border-primary ring-2 ring-primary/30 ' + tint(i).card : tint(i).card"
-                  class="border rounded-xl p-lg flex items-center gap-md text-left hover:border-primary">
+                  class="border rounded-xl px-lg py-md flex items-center gap-md text-left hover:border-primary">
             <span :class="tint(i).avatar" class="w-11 h-11 rounded-full border border-outline-variant flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(c))"></span>
             <span class="flex flex-col gap-xs min-w-0 flex-1">
               <span class="font-title text-title-md truncate" x-text="fullName(c)"></span>
@@ -270,7 +271,7 @@
   </main>
 
   <!-- Footer -->
-  <div class="fixed inset-x-0 bottom-[76px] lg:bottom-0 lg:left-64 z-10 bg-surface-container-lowest/95 backdrop-blur border-t border-outline-variant">
+  <div class="fixed inset-x-0 bottom-0 lg:left-64 z-10 bg-surface-container-lowest/95 backdrop-blur border-t border-outline-variant pb-[env(safe-area-inset-bottom)]">
     <div class="max-w-5xl px-lg lg:px-3xl py-md flex items-center justify-between gap-md">
       <span class="flex flex-col">
         <span class="font-label text-label-md text-on-surface-variant" x-text="lines.length ? itemCount() + (itemCount() === 1 ? ' item' : ' items') : (customer ? fullName(customer) : 'Choose a customer')"></span>
@@ -309,6 +310,8 @@
           this.cat = this.usedCategories()[0] || "";
         } catch (e) { this.error = e.message; }
         await this.loadCustomers();
+        // On a computer the cursor waits in search; on a phone the keyboard would cover the list, so it doesn't.
+        if (window.matchMedia("(min-width: 1024px)").matches) this.$nextTick(() => this.$refs.customerSearch && this.$refs.customerSearch.focus());
         const preset = query("customer");
         if (preset) {
           const c = this.customers.find((x) => x.id === preset);
@@ -321,8 +324,9 @@
         catch (e) { this.error = e.message; }
         this.customersLoaded = true;
       },
-      async pickCustomer(c) {
+      async pickCustomer(c, advance = false) {
         this.customer = c; this.reward = null; this.useReward = false;
+        if (advance && this.step === 1) this.next();
         try {
           const d = await api(`/customers/${c.id}`);
           this.customer = { ...c, ...d.customer };

@@ -67,7 +67,7 @@
   <!-- Cards: calm off-white cards, the color lives in the status tag -->
   <template x-if="view === 'cards'">
     <div class="flex flex-col gap-xl">
-      <template x-for="g in groups()" :key="g.month">
+      <template x-for="g in groups().slice(0, monthsShown)" :key="g.month">
         <section class="flex flex-col gap-md" :aria-label="fmtMonthLong(g.month)">
           <h2 class="font-headline text-headline-md" x-text="fmtMonthLong(g.month)"></h2>
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-md">
@@ -98,6 +98,9 @@
           </div>
         </section>
       </template>
+      <button x-show="groups().length > monthsShown" type="button" @click="monthsShown += 2"
+              class="self-center bg-surface-container-lowest border border-outline-variant rounded-full px-xl py-sm min-h-11 font-label text-label-md hover:border-primary"
+              x-text="'Show older months (' + (groups().length - monthsShown) + ' more)'"></button>
     </div>
   </template>
 
@@ -107,7 +110,7 @@
       <div class="hidden lg:grid grid-cols-[64px_minmax(0,1.3fr)_minmax(0,2fr)_80px_90px_170px] gap-md px-xl py-sm bg-surface-container-low border-b border-outline-variant font-label text-label-md text-on-surface-variant">
         <span>Order</span><span>Customer</span><span>Items</span><span>Sold</span><span class="text-right">Total</span><span>Status</span>
       </div>
-      <template x-for="o in sorted()" :key="o.id">
+      <template x-for="o in sorted().slice(0, rowsShown)" :key="o.id">
         <a :href="selecting ? null : '/order?id=' + o.id" @click="selecting && ($event.preventDefault(), togglePick(o.id))"
            :class="picked.includes(o.id) ? 'bg-secondary-container/50' : 'hover:bg-surface-container-low'"
            class="flex lg:grid lg:grid-cols-[64px_minmax(0,1.3fr)_minmax(0,2fr)_80px_90px_170px] items-center gap-md px-lg lg:px-xl py-md border-b border-outline-variant last:border-b-0 cursor-pointer">
@@ -140,6 +143,9 @@
           </span>
         </a>
       </template>
+      <button x-show="orders.length > rowsShown" type="button" @click="rowsShown += 50"
+              class="w-full border-t border-outline-variant px-xl py-md font-label text-label-md text-primary hover:bg-surface-container-low"
+              x-text="'Show 50 more (' + (orders.length - rowsShown) + ' left)'"></button>
     </section>
   </template>
 
@@ -424,6 +430,7 @@
         if (!n) return "No orders yet";
         return `${n === 1 ? "1 order" : n + " orders"} · ${money(inRange.reduce((s, o) => s + o.total_cents, 0))}`;
       },
+      monthsShown: 2, rowsShown: 50,
       groups() {
         const out = [];
         for (const o of this.orders) {

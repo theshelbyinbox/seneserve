@@ -46,7 +46,8 @@ function tab(item, on) {
       <span class="font-label text-label-md">${esc(item.label)}</span></a>`;
 }
 
-function shell(active) {
+/** focus: a step-by-step flow like New Order, where the tab bar would only crowd her. */
+function shell(active, focus = false) {
   const sidebar = `<div class="lg:flex min-h-screen">
   <aside class="hidden lg:flex fixed inset-y-0 left-0 w-64 bg-primary text-on-primary flex-col justify-between p-xl overflow-y-auto">
     <div class="flex flex-col gap-2xl">
@@ -78,8 +79,9 @@ function shell(active) {
       </a>
     </div>
   </aside>
-  <div class="flex-1 min-w-0 lg:pl-64 pb-28 lg:pb-0">`;
-  const end = `  </div>
+  <div class="flex-1 min-w-0 lg:pl-64 ${focus ? "pb-[calc(96px+env(safe-area-inset-bottom))]" : "pb-[calc(120px+env(safe-area-inset-bottom))]"} lg:pb-0">`;
+  const end = focus ? `  </div>
+</div>` : `  </div>
   <nav aria-label="Primary navigation" class="lg:hidden fixed bottom-0 inset-x-0 z-20 bg-surface-container-lowest border-t border-outline-variant pb-[env(safe-area-inset-bottom)]">
     <div class="max-w-[448px] mx-auto grid grid-cols-5 py-xs">
       ${primary.map((i) => tab(i, i.key === active)).join("\n      ")}
@@ -103,7 +105,7 @@ for (const file of readdirSync(pagesDir).filter((f) => f.endsWith(".html"))) {
   if (!m) throw new Error(`${file} needs a <!--meta {...} --> line at the top`);
   const meta = JSON.parse(m[1]);
   const body = src.slice(m[0].length);
-  const [start, end] = meta.bare ? ["", ""] : shell(meta.nav ?? file.replace(/\.html$/, ""));
+  const [start, end] = meta.bare ? ["", ""] : shell(meta.nav ?? file.replace(/\.html$/, ""), !!meta.focus);
   const html = layout
     .replaceAll("{{title}}", esc(meta.title))
     .replaceAll("{{version}}", version)
