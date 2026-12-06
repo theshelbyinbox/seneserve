@@ -51,12 +51,19 @@ route("GET", "/api/order-setup", async (ctx) => {
   });
 });
 
-// GET /api/orders?status=&q=
+// GET /api/orders?status=&q=&from=&to=  (from/to are sale dates, for the Week and Month calendars)
 route("GET", "/api/orders", async (ctx) => {
   const status = ctx.url.searchParams.get("status") ?? "all";
   const q = (ctx.url.searchParams.get("q") ?? "").trim().toLowerCase();
+  const from = ctx.url.searchParams.get("from") ?? "";
+  const to = ctx.url.searchParams.get("to") ?? "";
+  const ranged = isDate(from) && isDate(to);
   const where = ["o.distributor_id = ?1"];
   const params: unknown[] = [];
+  if (ranged) {
+    params.push(from, to);
+    where.push(`o.sold_on BETWEEN ?${params.length} AND ?${params.length + 1}`);
+  }
   if (stepIndex(status) >= 0) {
     params.push(status);
     where.push(`${STEP_SQL} = ?${params.length + 1}`);
@@ -74,7 +81,7 @@ route("GET", "/api/orders", async (ctx) => {
               c.id AS customer_id, c.first_name, c.last_name, ${ITEMS_SQL} AS items
          FROM orders o LEFT JOIN customers c ON c.id = o.customer_id AND c.distributor_id = ?1
         WHERE ${where.join(" AND ")}
-        ORDER BY o.sold_on DESC, o.number DESC LIMIT 300`,
+        ORDER BY o.sold_on DESC, o.number DESC LIMIT ${ranged ? 1000 : 300}`,
       ...params,
     ),
     ctx.db.all<{ step: string; n: number }>(

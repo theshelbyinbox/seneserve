@@ -1,5 +1,5 @@
 <!--meta {"title": "Orders", "nav": "orders"} -->
-<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl" x-data="ordersPage()" x-init="load()">
+<main :class="view === 'board' ? 'max-w-none' : 'max-w-6xl'" class="px-lg py-xl lg:p-3xl flex flex-col gap-xl" x-data="ordersPage()" x-init="load()">
   <header class="flex flex-col lg:flex-row lg:items-end justify-between gap-lg pb-lg border-b border-outline-variant">
     <div class="flex items-start justify-between gap-md">
       <div>
@@ -17,7 +17,7 @@
         <input type="search" x-model="q" @input.debounce.250ms="load()" placeholder="Search name or product..."
                class="w-full bg-surface-container-low border border-outline-variant rounded-full pl-11 pr-lg py-sm text-body-md placeholder:text-on-surface-variant focus:border-primary focus:ring-0">
       </label>
-      <button type="button" @click="selecting = !selecting; picked = []" :aria-pressed="selecting"
+      <button x-show="canSelect()" type="button" @click="selecting = !selecting; picked = []" :aria-pressed="selecting"
               :class="selecting ? 'bg-secondary-container border-primary' : 'bg-surface-container-low border-outline-variant hover:border-primary'"
               class="border rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs shrink-0">
         <span class="material-symbols-outlined text-[18px]" aria-hidden="true">checklist</span>
@@ -29,52 +29,277 @@
     </div>
   </header>
 
-  <div class="flex gap-sm overflow-x-auto -mx-lg px-lg lg:mx-0 lg:px-0 lg:flex-wrap pb-xs" role="group" aria-label="Filter by status">
-    <template x-for="f in filters()" :key="f.key">
-      <button type="button" @click="status = f.key; picked = []; load()" :aria-pressed="status === f.key"
-              :class="status === f.key ? 'bg-primary text-on-primary border-primary' : 'bg-surface-container-low border-outline-variant hover:border-primary'"
-              class="border rounded-full px-lg py-sm whitespace-nowrap font-label text-label-md inline-flex items-center gap-xs">
-        <span x-text="f.label"></span>
-        <span class="tabular-nums opacity-70" x-text="counts[f.key] || 0"></span>
-      </button>
-    </template>
+  <!-- Views, then status filters -->
+  <div class="flex flex-col gap-md">
+    <div class="flex items-center justify-between gap-sm flex-wrap">
+      <div role="group" aria-label="Choose a view" class="grid grid-cols-5 w-full sm:inline-flex sm:w-auto bg-surface-container-low border border-outline-variant rounded-full p-xs">
+        <template x-for="v in views" :key="v.key">
+          <button type="button" @click="setView(v.key)" :aria-pressed="view === v.key"
+                  :class="view === v.key ? 'bg-primary text-on-primary' : 'text-on-surface-variant hover:text-on-surface'"
+                  class="rounded-full px-sm sm:px-md py-xs min-h-9 inline-flex items-center justify-center gap-xs">
+            <span class="hidden sm:inline-flex" aria-hidden="true"><span class="material-symbols-outlined text-[18px]" x-text="v.icon"></span></span>
+            <span class="font-label text-label-md" x-text="v.label"></span>
+          </button>
+        </template>
+      </div>
+      <label x-show="view === 'list'" x-cloak class="flex items-center gap-xs">
+        <span class="font-label text-label-md text-on-surface-variant whitespace-nowrap">Sort by</span>
+        <select x-model="sort" @change="rememberSort('orders', sort)"
+                class="bg-surface-container-lowest border border-outline-variant rounded-full py-xs pl-md pr-2xl min-h-9 text-body-sm focus:border-primary focus:ring-0">
+          <template x-for="o in sorts" :key="o.key"><option :value="o.key" x-text="o.label" :selected="o.key === sort"></option></template>
+        </select>
+      </label>
+    </div>
+    <div x-show="view !== 'board'" class="flex gap-sm overflow-x-auto -mx-lg px-lg lg:mx-0 lg:px-0 lg:flex-wrap pb-xs" role="group" aria-label="Filter by status">
+      <template x-for="f in filters()" :key="f.key">
+        <button type="button" @click="status = f.key; picked = []; load()" :aria-pressed="status === f.key"
+                :class="status === f.key ? 'bg-primary text-on-primary border-primary' : 'bg-surface-container-low border-outline-variant hover:border-primary'"
+                class="border rounded-full px-lg py-sm whitespace-nowrap font-label text-label-md inline-flex items-center gap-xs">
+          <span x-text="f.label"></span>
+          <span class="tabular-nums opacity-70" x-text="counts[f.key] || 0"></span>
+        </button>
+      </template>
+    </div>
   </div>
 
   <template x-if="error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" x-text="error"></p></template>
 
-  <template x-for="g in groups()" :key="g.month">
-    <section class="flex flex-col gap-md" :aria-label="fmtMonthLong(g.month)">
-      <h2 class="font-headline text-headline-md" x-text="fmtMonthLong(g.month)"></h2>
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-md">
-        <template x-for="(o, i) in g.orders" :key="o.id">
-          <div class="relative">
-            <label x-show="selecting" class="absolute top-lg left-lg z-10 w-6 h-6 flex items-center justify-center">
-              <span class="sr-only" x-text="'Select order ' + o.number"></span>
-              <input type="checkbox" :value="o.id" x-model="picked" class="rounded text-primary w-5 h-5">
-            </label>
-            <a :href="selecting ? null : '/order?id=' + o.id" @click="selecting && ($event.preventDefault(), togglePick(o.id))"
-               :class="[tint(i).card, selecting ? 'pl-[52px] cursor-pointer' : '', picked.includes(o.id) ? 'border-primary' : '']"
-               class="border rounded-xl p-lg lg:p-xl flex flex-col gap-sm hover:border-primary h-full">
-              <span class="flex items-start justify-between gap-md">
-                <span class="font-title text-title-md truncate" x-text="o.first_name ? shortName(o) : 'Customer'"></span>
+  <!-- Cards: calm off-white cards, the color lives in the status tag -->
+  <template x-if="view === 'cards'">
+    <div class="flex flex-col gap-xl">
+      <template x-for="g in groups()" :key="g.month">
+        <section class="flex flex-col gap-md" :aria-label="fmtMonthLong(g.month)">
+          <h2 class="font-headline text-headline-md" x-text="fmtMonthLong(g.month)"></h2>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-md">
+            <template x-for="o in g.orders" :key="o.id">
+              <div class="relative">
+                <label x-show="selecting" class="absolute top-lg left-lg z-10 w-6 h-6 flex items-center justify-center">
+                  <span class="sr-only" x-text="'Select order ' + o.number"></span>
+                  <input type="checkbox" :value="o.id" x-model="picked" class="rounded text-primary w-5 h-5">
+                </label>
+                <a :href="selecting ? null : '/order?id=' + o.id" @click="selecting && ($event.preventDefault(), togglePick(o.id))"
+                   :class="[selecting ? 'pl-[52px] cursor-pointer' : '', picked.includes(o.id) ? 'border-primary' : 'border-outline-variant']"
+                   class="bg-surface-container-lowest border rounded-xl p-lg lg:p-xl flex flex-col gap-sm hover:border-primary h-full">
+                  <span class="flex items-start justify-between gap-md">
+                    <span class="font-title text-title-md truncate" x-text="who(o)"></span>
+                    <span class="font-title text-title-md tabular-nums shrink-0" x-text="money(o.total_cents)"></span>
+                  </span>
+                  <span class="text-body-sm text-on-surface-variant line-clamp-2" x-text="o.items || 'No items'"></span>
+                  <span class="flex items-center justify-between gap-md pt-xs">
+                    <span class="flex items-center gap-xs flex-wrap">
+                      <span :class="STEP_STYLE[o.step].cls" class="font-label text-label-md rounded-full px-md py-xs" x-text="STEP_STYLE[o.step].long"></span>
+                      <span x-show="o.paid_at" class="font-label text-label-md rounded-full px-md py-xs bg-surface-container border border-outline-variant">Paid</span>
+                    </span>
+                    <span class="text-body-sm text-on-surface-variant shrink-0" x-text="'#' + o.number + ' · ' + fmtDate(o.sold_on)"></span>
+                  </span>
+                </a>
+              </div>
+            </template>
+          </div>
+        </section>
+      </template>
+    </div>
+  </template>
+
+  <!-- List -->
+  <template x-if="view === 'list' && orders.length">
+    <section aria-label="Order list" class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+      <div class="hidden lg:grid grid-cols-[64px_minmax(0,1.3fr)_minmax(0,2fr)_80px_90px_170px] gap-md px-xl py-sm bg-surface-container-low border-b border-outline-variant font-label text-label-md text-on-surface-variant">
+        <span>Order</span><span>Customer</span><span>Items</span><span>Sold</span><span class="text-right">Total</span><span>Status</span>
+      </div>
+      <template x-for="o in sorted()" :key="o.id">
+        <a :href="selecting ? null : '/order?id=' + o.id" @click="selecting && ($event.preventDefault(), togglePick(o.id))"
+           :class="picked.includes(o.id) ? 'bg-secondary-container/50' : 'hover:bg-surface-container-low'"
+           class="flex lg:grid lg:grid-cols-[64px_minmax(0,1.3fr)_minmax(0,2fr)_80px_90px_170px] items-center gap-md px-lg lg:px-xl py-md border-b border-outline-variant last:border-b-0 cursor-pointer">
+          <!-- phone -->
+          <span class="lg:hidden flex items-center gap-md w-full min-w-0">
+            <input x-show="selecting" type="checkbox" :checked="picked.includes(o.id)" tabindex="-1" class="rounded text-primary w-5 h-5 pointer-events-none shrink-0">
+            <span class="flex flex-col gap-xs min-w-0 flex-1">
+              <span class="flex items-center justify-between gap-md">
+                <span class="font-title text-title-md truncate" x-text="who(o)"></span>
                 <span class="font-title text-title-md tabular-nums shrink-0" x-text="money(o.total_cents)"></span>
               </span>
-              <span class="text-body-sm text-on-surface-variant line-clamp-2" x-text="o.items || 'No items'"></span>
-              <span class="flex items-center justify-between gap-md pt-xs">
-                <span class="flex items-center gap-xs flex-wrap">
-                  <span :class="STEP_STYLE[o.step].cls" class="font-label text-label-md rounded-full px-md py-xs" x-text="STEP_STYLE[o.step].long"></span>
-                  <span x-show="o.paid_at" class="font-label text-label-md rounded-full px-md py-xs bg-surface-container-lowest border border-outline-variant">Paid</span>
-                </span>
-                <span class="text-body-sm text-on-surface-variant shrink-0" x-text="'#' + o.number + ' · ' + fmtDate(o.sold_on)"></span>
+              <span class="flex items-center justify-between gap-md">
+                <span class="text-body-sm text-on-surface-variant truncate" x-text="'#' + o.number + ' · ' + fmtDate(o.sold_on)"></span>
+                <span :class="STEP_STYLE[o.step].cls" class="font-label text-label-md rounded-full px-md py-xs whitespace-nowrap" x-text="STEP_STYLE[o.step].label"></span>
               </span>
-            </a>
-          </div>
-        </template>
-      </div>
+            </span>
+          </span>
+          <!-- desktop -->
+          <span class="hidden lg:flex items-center gap-sm text-body-sm tabular-nums text-on-surface-variant">
+            <input x-show="selecting" type="checkbox" :checked="picked.includes(o.id)" tabindex="-1" class="rounded text-primary w-4 h-4 pointer-events-none">
+            <span x-text="'#' + o.number"></span>
+          </span>
+          <span class="hidden lg:block font-title text-title-md truncate" x-text="who(o)"></span>
+          <span class="hidden lg:block text-body-sm text-on-surface-variant truncate" x-text="o.items || 'No items'"></span>
+          <span class="hidden lg:block text-body-sm tabular-nums" x-text="fmtDate(o.sold_on)"></span>
+          <span class="hidden lg:block text-body-sm tabular-nums text-right font-title" x-text="money(o.total_cents)"></span>
+          <span class="hidden lg:flex items-center gap-xs">
+            <span :class="STEP_STYLE[o.step].cls" class="font-label text-label-md rounded-full px-md py-xs whitespace-nowrap" x-text="STEP_STYLE[o.step].label"></span>
+            <span x-show="o.paid_at" class="font-label text-label-md rounded-full px-sm py-xs bg-surface-container border border-outline-variant">Paid</span>
+          </span>
+        </a>
+      </template>
     </section>
   </template>
 
-  <template x-if="loaded && !orders.length && !error">
+  <!-- Board: one column per step -->
+  <template x-if="view === 'board' && orders.length">
+    <section aria-label="Orders by step" class="flex gap-md overflow-x-auto snap-x snap-mandatory -mx-lg px-lg lg:mx-0 lg:px-0 pb-md items-start">
+      <template x-for="col in board()" :key="col.key">
+        <div class="snap-start shrink-0 w-[82vw] max-w-[300px] lg:w-auto lg:flex-1 lg:min-w-[210px] bg-surface-container-low border border-outline-variant rounded-xl p-md flex flex-col gap-sm">
+          <div class="flex items-center justify-between gap-sm px-xs pb-xs">
+            <span class="font-label text-label-md rounded-full px-md py-xs" :class="STEP_STYLE[col.key].cls" x-text="STEP_STYLE[col.key].long"></span>
+            <span class="font-label text-label-md text-on-surface-variant tabular-nums" x-text="col.items.length"></span>
+          </div>
+          <template x-for="o in col.items.slice(0, col.shown)" :key="o.id">
+            <div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-md flex flex-col gap-xs hover:border-primary">
+              <a :href="'/order?id=' + o.id" class="flex flex-col gap-xs">
+                <span class="flex items-start justify-between gap-sm">
+                  <span class="font-title text-title-md truncate" x-text="who(o)"></span>
+                  <span class="font-title text-title-md tabular-nums shrink-0" x-text="money(o.total_cents)"></span>
+                </span>
+                <span class="text-body-sm text-on-surface-variant line-clamp-2" x-text="o.items || 'No items'"></span>
+                <span class="flex items-center justify-between gap-sm">
+                  <span class="text-body-sm text-on-surface-variant" x-text="'#' + o.number + ' · ' + fmtDate(o.sold_on)"></span>
+                  <span x-show="o.paid_at" class="font-label text-label-md rounded-full px-sm py-xs bg-surface-container border border-outline-variant">Paid</span>
+                </span>
+              </a>
+              <template x-if="col.key === 'messaged'">
+                <a :href="'/order?id=' + o.id" class="mt-xs self-start inline-flex items-center gap-xs font-label text-label-md text-primary rounded-full border border-outline-variant px-md py-xs hover:border-primary">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">send</span>Open to invoice
+                </a>
+              </template>
+              <template x-if="col.next">
+                <button type="button" @click="advance(o, col.next)" :disabled="busy"
+                        class="mt-xs self-start inline-flex items-center gap-xs font-label text-label-md text-primary rounded-full border border-outline-variant px-md py-xs hover:border-primary disabled:opacity-50">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
+                  <span x-text="'Mark ' + STEP_STYLE[col.next].label"></span>
+                </button>
+              </template>
+            </div>
+          </template>
+          <button x-show="col.items.length > col.shown" type="button" @click="more[col.key] = (more[col.key] || 0) + 20"
+                  class="font-label text-label-md text-primary underline underline-offset-4 py-xs" x-text="'Show ' + Math.min(20, col.items.length - col.shown) + ' more'"></button>
+          <p x-show="!col.items.length" class="text-body-sm text-on-surface-variant px-xs py-sm">Nothing here right now.</p>
+        </div>
+      </template>
+    </section>
+  </template>
+
+  <!-- Calendar header (Week and Month) -->
+  <div x-show="isCalendar()" x-cloak class="flex flex-col sm:flex-row sm:items-center justify-between gap-md">
+    <div class="flex flex-col">
+      <h2 class="font-headline text-headline-lg" x-text="rangeTitle()"></h2>
+      <p class="text-body-sm text-on-surface-variant" x-show="loaded" x-text="rangeSummary()"></p>
+    </div>
+    <div class="flex items-center gap-sm">
+      <button type="button" @click="move(-1)" :aria-label="view === 'week' ? 'Previous week' : 'Previous month'"
+              class="w-11 h-11 rounded-full border border-outline-variant bg-surface-container-lowest flex items-center justify-center hover:border-primary">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">chevron_left</span>
+      </button>
+      <button type="button" @click="cursor = today; selectedDay = today; load()"
+              class="rounded-full border border-outline-variant bg-surface-container-lowest px-lg min-h-11 font-label text-label-md hover:border-primary">Today</button>
+      <button type="button" @click="move(1)" :aria-label="view === 'week' ? 'Next week' : 'Next month'"
+              class="w-11 h-11 rounded-full border border-outline-variant bg-surface-container-lowest flex items-center justify-center hover:border-primary">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">chevron_right</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Week -->
+  <template x-if="view === 'week'">
+    <section aria-label="Orders this week" class="flex flex-col lg:grid lg:grid-cols-7 gap-md lg:gap-sm">
+      <template x-for="d in days()" :key="d.iso">
+        <div :class="d.iso === today ? 'border-primary' : 'border-outline-variant'"
+             class="bg-surface-container-low border rounded-xl p-md lg:p-sm flex flex-col gap-sm lg:min-h-[320px]">
+          <div class="flex lg:flex-col items-baseline lg:items-start justify-between gap-xs px-xs">
+            <span class="flex items-baseline gap-sm lg:flex-col lg:gap-0">
+              <span class="font-label text-label-md uppercase tracking-wider text-on-surface-variant" x-text="WEEKDAYS[d.dow]"></span>
+              <span :class="d.iso === today ? 'bg-primary text-on-primary rounded-full px-sm' : ''" class="font-title text-title-lg tabular-nums" x-text="d.day"></span>
+            </span>
+            <span x-show="d.orders.length" class="text-body-sm text-on-surface-variant tabular-nums" x-text="money(d.total)"></span>
+          </div>
+          <template x-for="o in d.orders" :key="o.id">
+            <a :href="'/order?id=' + o.id" class="bg-surface-container-lowest border border-outline-variant rounded-lg p-sm flex flex-col gap-xs hover:border-primary">
+              <span class="flex items-start justify-between gap-xs lg:flex-col">
+                <span class="font-title text-title-md truncate max-w-full" x-text="who(o)"></span>
+                <span class="text-body-sm tabular-nums shrink-0" x-text="money(o.total_cents)"></span>
+              </span>
+              <span :class="STEP_STYLE[o.step].cls" class="self-start font-label text-label-md rounded-full px-sm py-xs whitespace-nowrap" x-text="STEP_STYLE[o.step].label"></span>
+            </a>
+          </template>
+          <p x-show="!d.orders.length" class="text-body-sm text-on-surface-variant px-xs">No orders</p>
+        </div>
+      </template>
+    </section>
+  </template>
+
+  <!-- Month -->
+  <template x-if="view === 'month'">
+    <div class="flex flex-col gap-lg">
+      <section aria-label="Orders this month" class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+        <div class="grid grid-cols-7 bg-surface-container-low border-b border-outline-variant">
+          <template x-for="w in WEEKDAYS" :key="w">
+            <span class="py-sm text-center font-label text-label-md text-on-surface-variant" x-text="w"></span>
+          </template>
+        </div>
+        <div class="grid grid-cols-7">
+          <template x-for="d in days()" :key="d.iso">
+            <button type="button" @click="selectedDay = d.iso"
+                    :aria-label="fmtDate(d.iso) + ', ' + (d.orders.length === 1 ? '1 order' : d.orders.length + ' orders')"
+                    :aria-pressed="selectedDay === d.iso"
+                    :class="[d.inMonth ? '' : 'bg-surface-container-low/60 text-on-surface-variant', selectedDay === d.iso ? 'ring-2 ring-inset ring-primary' : 'hover:bg-surface-container-low']"
+                    class="min-h-[64px] lg:min-h-[112px] border-b border-r border-outline-variant [&:nth-child(7n)]:border-r-0 p-xs lg:p-sm flex flex-col items-stretch gap-xs text-left">
+              <span class="flex items-center justify-between gap-xs">
+                <span :class="d.iso === today ? 'bg-primary text-on-primary' : ''" class="font-label text-label-md tabular-nums rounded-full w-6 h-6 flex items-center justify-center" x-text="d.day"></span>
+                <span x-show="d.orders.length" class="hidden lg:inline text-body-sm text-on-surface-variant tabular-nums" x-text="money(d.total)"></span>
+              </span>
+              <!-- desktop: a few names with their step color -->
+              <span class="hidden lg:flex flex-col gap-xs">
+                <template x-for="o in d.orders.slice(0, 3)" :key="o.id">
+                  <span :class="STEP_STYLE[o.step].cls" class="rounded-md px-xs py-[2px] text-[11px] leading-4 font-semibold truncate" x-text="who(o)"></span>
+                </template>
+                <span x-show="d.orders.length > 3" class="text-[11px] leading-4 text-on-surface-variant px-xs" x-text="'+' + (d.orders.length - 3) + ' more'"></span>
+              </span>
+              <!-- phone: little dots, one per order (up to 4) -->
+              <span class="lg:hidden flex flex-wrap gap-[3px] items-center">
+                <template x-for="o in d.orders.slice(0, 4)" :key="o.id">
+                  <span :class="STEP_STYLE[o.step].cls" class="w-2 h-2 rounded-full border border-on-surface/10"></span>
+                </template>
+                <span x-show="d.orders.length > 4" class="text-[10px] leading-3 text-on-surface-variant" x-text="'+' + (d.orders.length - 4)"></span>
+              </span>
+            </button>
+          </template>
+        </div>
+      </section>
+
+      <section aria-live="polite" class="flex flex-col gap-md">
+        <h3 class="font-headline text-headline-md" x-text="fmtDate(selectedDay, true) + (dayOrders().length ? ' · ' + (dayOrders().length === 1 ? '1 order' : dayOrders().length + ' orders') : '')"></h3>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-md">
+          <template x-for="o in dayOrders()" :key="o.id">
+            <a :href="'/order?id=' + o.id" class="bg-surface-container-lowest border border-outline-variant rounded-xl p-lg flex flex-col gap-sm hover:border-primary">
+              <span class="flex items-start justify-between gap-md">
+                <span class="font-title text-title-md truncate" x-text="who(o)"></span>
+                <span class="font-title text-title-md tabular-nums shrink-0" x-text="money(o.total_cents)"></span>
+              </span>
+              <span class="text-body-sm text-on-surface-variant line-clamp-2" x-text="o.items || 'No items'"></span>
+              <span class="flex items-center justify-between gap-md">
+                <span class="flex items-center gap-xs flex-wrap">
+                  <span :class="STEP_STYLE[o.step].cls" class="font-label text-label-md rounded-full px-md py-xs" x-text="STEP_STYLE[o.step].long"></span>
+                  <span x-show="o.paid_at" class="font-label text-label-md rounded-full px-md py-xs bg-surface-container border border-outline-variant">Paid</span>
+                </span>
+                <span class="text-body-sm text-on-surface-variant shrink-0" x-text="'#' + o.number"></span>
+              </span>
+            </a>
+          </template>
+        </div>
+        <p x-show="!dayOrders().length" class="text-body-md text-on-surface-variant">No orders on this day. Tap another day to see its orders.</p>
+      </section>
+    </div>
+  </template>
+
+  <template x-if="loaded && !orders.length && !error && !isCalendar()">
     <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-sm items-start">
       <h2 class="font-headline text-headline-md" x-text="q || status !== 'all' ? 'No orders here right now' : 'Your orders will live here'"></h2>
       <p class="text-body-md text-on-surface-variant" x-text="q || status !== 'all' ? 'Try another search or status.' : 'Start a New Order and it will show up here, with each step on its way to her.'"></p>
@@ -82,7 +307,7 @@
   </template>
 
   <!-- Bulk step bar -->
-  <div x-show="selecting" x-cloak class="fixed inset-x-0 bottom-[76px] lg:bottom-lg lg:left-64 z-20 px-lg flex justify-center pointer-events-none">
+  <div x-show="selecting && canSelect()" x-cloak class="fixed inset-x-0 bottom-[76px] lg:bottom-lg lg:left-64 z-20 px-lg flex justify-center pointer-events-none">
     <div class="pointer-events-auto bg-primary text-on-primary rounded-xl shadow-lg p-md flex flex-col sm:flex-row items-stretch sm:items-center gap-sm w-full max-w-[640px]">
       <span class="font-label text-label-lg px-sm" x-text="picked.length === 1 ? '1 order chosen' : picked.length + ' orders chosen'"></span>
       <div class="flex gap-sm sm:ml-auto">
@@ -100,19 +325,104 @@
   </div>
 </main>
 <script>
+  const ORDER_STEPS = ["messaged", "invoiced", "ordered", "shipped", "delivered"];
+  const ORDER_VIEWS = [
+    { key: "cards", label: "Cards", icon: "grid_view" },
+    { key: "list", label: "List", icon: "view_list" },
+    { key: "board", label: "Board", icon: "view_kanban" },
+    { key: "week", label: "Week", icon: "view_week" },
+    { key: "month", label: "Month", icon: "calendar_month" },
+  ];
+  const ORDER_SORTS = [
+    { key: "newest", label: "Newest first" },
+    { key: "oldest", label: "Oldest first" },
+    { key: "total_high", label: "Total, high to low" },
+    { key: "total_low", label: "Total, low to high" },
+    { key: "name", label: "Customer, A to Z" },
+    { key: "step", label: "Step" },
+  ];
   function ordersPage() {
+    const today = isoDay(new Date());
     return {
       q: "", status: query("status") || "all", orders: [], counts: {}, loaded: false, error: "",
       selecting: false, picked: [], bulkStep: "ordered", busy: false,
+      views: ORDER_VIEWS,
+      view: savedView("orders", ORDER_VIEWS.map((v) => v.key), "cards"),
+      sorts: ORDER_SORTS,
+      sort: savedSort("orders", ORDER_SORTS.map((s) => s.key), "newest"),
+      today, cursor: today, selectedDay: today, more: {},
       filters() {
-        return [{ key: "all", label: "All" }, ...["messaged", "invoiced", "ordered", "shipped", "delivered"].map((k) => ({ key: k, label: STEP_STYLE[k].long }))];
+        return [{ key: "all", label: "All" }, ...ORDER_STEPS.map((k) => ({ key: k, label: STEP_STYLE[k].long }))];
+      },
+      who(o) { return o.first_name ? shortName(o) : "Customer"; },
+      isCalendar() { return this.view === "week" || this.view === "month"; },
+      canSelect() { return this.view === "cards" || this.view === "list"; },
+      setView(v) {
+        if (!["cards", "list"].includes(v)) { this.selecting = false; this.picked = []; }
+        const reload = this.isCalendar() || v === "week" || v === "month" || (v === "board") !== (this.view === "board");
+        this.view = v;
+        rememberView("orders", v);
+        if (reload) this.load();
+      },
+      // The days the calendar shows: Monday to Sunday for a week, or whole weeks around the month.
+      range() {
+        if (this.view === "week") {
+          const start = shiftDays(this.cursor, -weekdayIndex(this.cursor));
+          return { from: start, to: shiftDays(start, 6) };
+        }
+        const first = this.cursor.slice(0, 8) + "01";
+        const d = dayFrom(first);
+        const last = isoDay(new Date(d.getFullYear(), d.getMonth() + 1, 0, 12));
+        return {
+          from: shiftDays(first, -weekdayIndex(first)),
+          to: shiftDays(last, 6 - weekdayIndex(last)),
+          first, last,
+        };
       },
       async load() {
         try {
-          const d = await api(`/orders?status=${this.status}&q=${encodeURIComponent(this.q)}`);
+          let url = `/orders?status=${this.view === "board" ? "all" : this.status}&q=${encodeURIComponent(this.q)}`;
+          if (this.isCalendar()) { const r = this.range(); url += `&from=${r.from}&to=${r.to}`; }
+          const d = await api(url);
           Object.assign(this, { orders: d.orders, counts: d.counts, error: "" });
         } catch (e) { this.error = e.message; }
         this.loaded = true;
+      },
+      move(n) {
+        if (this.view === "week") this.cursor = shiftDays(this.cursor, 7 * n);
+        else { const d = dayFrom(this.cursor.slice(0, 8) + "01"); this.cursor = isoDay(new Date(d.getFullYear(), d.getMonth() + n, 1, 12)); }
+        this.selectedDay = this.view === "week" || this.cursor.slice(0, 7) !== this.today.slice(0, 7) ? this.cursor : this.today;
+        this.load();
+      },
+      byDay() {
+        const map = {};
+        for (const o of this.orders) (map[o.sold_on] ||= []).push(o);
+        return map;
+      },
+      days() {
+        const r = this.range(), map = this.byDay(), out = [];
+        const month = this.cursor.slice(0, 7);
+        for (let iso = r.from; iso <= r.to; iso = shiftDays(iso, 1)) {
+          const orders = (map[iso] || []).slice().sort((a, b) => ORDER_STEPS.indexOf(a.step) - ORDER_STEPS.indexOf(b.step));
+          out.push({ iso, day: Number(iso.slice(8)), dow: weekdayIndex(iso), inMonth: iso.slice(0, 7) === month, orders,
+                     total: orders.reduce((s, o) => s + o.total_cents, 0) });
+        }
+        return out;
+      },
+      dayOrders() { return this.byDay()[this.selectedDay] || []; },
+      rangeTitle() {
+        const r = this.range();
+        if (this.view === "month") return fmtMonthLong(this.cursor);
+        const sameMonth = r.from.slice(0, 7) === r.to.slice(0, 7);
+        return `${fmtDate(r.from)} to ${sameMonth ? Number(r.to.slice(8)) : fmtDate(r.to)}, ${r.to.slice(0, 4)}`;
+      },
+      rangeSummary() {
+        const r = this.range();
+        const from = r.first || r.from, to = r.last || r.to;
+        const inRange = this.orders.filter((o) => o.sold_on >= from && o.sold_on <= to);
+        const n = inRange.length;
+        if (!n) return "No orders yet";
+        return `${n === 1 ? "1 order" : n + " orders"} · ${money(inRange.reduce((s, o) => s + o.total_cents, 0))}`;
       },
       groups() {
         const out = [];
@@ -122,6 +432,35 @@
           out[out.length - 1].orders.push(o);
         }
         return out;
+      },
+      sorted() {
+        const byNewest = (a, b) => b.sold_on.localeCompare(a.sold_on) || b.number - a.number;
+        const cmp = {
+          newest: byNewest,
+          oldest: (a, b) => byNewest(b, a),
+          total_high: (a, b) => b.total_cents - a.total_cents || byNewest(a, b),
+          total_low: (a, b) => a.total_cents - b.total_cents || byNewest(a, b),
+          name: (a, b) => this.who(a).localeCompare(this.who(b)) || byNewest(a, b),
+          step: (a, b) => ORDER_STEPS.indexOf(a.step) - ORDER_STEPS.indexOf(b.step) || byNewest(a, b),
+        }[this.sort] || byNewest;
+        return [...this.orders].sort(cmp);
+      },
+      // Open orders lead the way; Delivered keeps only its newest few until she asks for more.
+      board() {
+        return ORDER_STEPS.map((key, i) => {
+          const items = this.orders.filter((o) => o.step === key);
+          const start = key === "delivered" ? 10 : 30;
+          return { key, items, shown: start + (this.more[key] || 0), next: i >= 1 && i < 4 ? ORDER_STEPS[i + 1] : null };
+        });
+      },
+      async advance(o, step) {
+        this.busy = true;
+        try {
+          await api(`/orders/${o.id}/step`, { method: "POST", body: { step } });
+          toast(`Order #${o.number} marked ${STEP_STYLE[step].long}.`);
+          await this.load();
+        } catch (e) { toast(e.message); }
+        this.busy = false;
       },
       togglePick(id) {
         this.picked = this.picked.includes(id) ? this.picked.filter((x) => x !== id) : [...this.picked, id];

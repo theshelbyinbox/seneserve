@@ -1,5 +1,5 @@
 <!--meta {"title": "Customers", "nav": "customers"} -->
-<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl lg:gap-2xl" x-data="customersPage()" x-init="load()">
+<main :class="view === 'board' ? 'max-w-none' : 'max-w-5xl'" class="px-lg py-xl lg:p-3xl flex flex-col gap-xl lg:gap-2xl" x-data="customersPage()" x-init="load()">
   <header class="flex flex-col lg:flex-row lg:items-center justify-between gap-lg pb-lg lg:pb-xl border-b border-outline-variant">
     <div class="flex items-start justify-between gap-md">
       <div>
@@ -25,22 +25,44 @@
     </div>
   </header>
 
-  <div class="flex gap-sm overflow-x-auto -mx-lg px-lg lg:mx-0 lg:px-0 lg:flex-wrap pb-xs" role="group" aria-label="Filter customers">
-    <template x-for="f in filters" :key="f.key">
-      <button type="button" @click="filter = f.key; load()" :aria-pressed="filter === f.key"
-              :class="filter === f.key ? 'bg-primary text-on-primary border-primary' : f.cls + ' hover:border-primary'"
-              class="border rounded-full px-lg py-sm whitespace-nowrap">
-        <span class="font-label text-label-md" x-text="f.label"></span>
-      </button>
-    </template>
+  <div class="flex flex-col gap-md">
+    <div class="flex items-center justify-between gap-sm flex-wrap">
+      <div role="group" aria-label="Choose a view" class="inline-flex bg-surface-container-low border border-outline-variant rounded-full p-xs">
+        <template x-for="v in views" :key="v.key">
+          <button type="button" @click="setView(v.key)" :aria-pressed="view === v.key"
+                  :class="view === v.key ? 'bg-primary text-on-primary' : 'text-on-surface-variant hover:text-on-surface'"
+                  class="rounded-full px-md py-xs min-h-9 inline-flex items-center gap-xs">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true" x-text="v.icon"></span>
+            <span class="font-label text-label-md" x-text="v.label"></span>
+          </button>
+        </template>
+      </div>
+      <label x-show="view === 'list'" x-cloak class="flex items-center gap-xs">
+        <span class="font-label text-label-md text-on-surface-variant whitespace-nowrap">Sort by</span>
+        <select x-model="sort" @change="rememberSort('customers', sort)"
+                class="bg-surface-container-lowest border border-outline-variant rounded-full py-xs pl-md pr-2xl min-h-9 text-body-sm focus:border-primary focus:ring-0">
+          <template x-for="o in sorts" :key="o.key"><option :value="o.key" x-text="o.label" :selected="o.key === sort"></option></template>
+        </select>
+      </label>
+    </div>
+    <div class="flex gap-sm overflow-x-auto -mx-lg px-lg lg:mx-0 lg:px-0 lg:flex-wrap pb-xs" role="group" aria-label="Filter customers">
+      <template x-for="f in filters" :key="f.key">
+        <button type="button" @click="filter = f.key; load()" :aria-pressed="filter === f.key"
+                :class="filter === f.key ? 'bg-primary text-on-primary border-primary' : f.cls + ' hover:border-primary'"
+                class="border rounded-full px-lg py-sm whitespace-nowrap">
+          <span class="font-label text-label-md" x-text="f.label"></span>
+        </button>
+      </template>
+    </div>
   </div>
 
   <template x-if="error">
     <p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" x-text="error"></p>
   </template>
 
-  <section aria-label="Customer directory" class="grid grid-cols-1 lg:grid-cols-2 gap-md items-stretch">
-    <template x-for="(c, i) in customers" :key="c.id">
+  <!-- Cards -->
+  <section x-show="view === 'cards'" aria-label="Customer directory" class="grid grid-cols-1 lg:grid-cols-2 gap-md items-stretch">
+    <template x-for="c in customers" :key="c.id">
       <a :href="'/customer?id=' + c.id"
          class="bg-surface-container-lowest border border-outline-variant rounded-xl p-lg lg:p-xl flex items-center justify-between gap-md hover:border-primary">
         <span class="flex items-center gap-md min-w-0">
@@ -50,8 +72,7 @@
           </span>
           <span class="flex flex-col gap-xs min-w-0">
             <span class="font-title text-title-md truncate" x-text="shortName(c)"></span>
-            <span class="text-body-sm text-on-surface-variant truncate"
-                  x-text="c.last_order_on ? fmtDate(c.last_order_on) + (c.last_item ? ' · ' + c.last_item : '') : (c.favorites || c.phone || c.email || 'Add her favorites anytime')"></span>
+            <span class="text-body-sm text-on-surface-variant truncate" x-text="subline(c)"></span>
           </span>
         </span>
         <span class="flex flex-col items-end gap-xs shrink-0">
@@ -60,6 +81,61 @@
                 x-text="Math.min(c.club_items, clubNeeded) + ' of ' + clubNeeded + ' to 30%'"></span>
         </span>
       </a>
+    </template>
+  </section>
+
+  <!-- List -->
+  <section x-show="view === 'list' && customers.length" x-cloak aria-label="Customer list"
+           class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+    <div class="hidden lg:grid grid-cols-[minmax(0,2fr)_100px_minmax(0,2fr)_90px_120px] gap-md px-xl py-sm bg-surface-container-low border-b border-outline-variant font-label text-label-md text-on-surface-variant">
+      <span>Customer</span><span>Last order</span><span>Last item</span><span>30% Club</span><span>Status</span>
+    </div>
+    <template x-for="c in sorted()" :key="c.id">
+      <a :href="'/customer?id=' + c.id"
+         class="grid grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,2fr)_100px_minmax(0,2fr)_90px_120px] items-center gap-md px-lg lg:px-xl py-md border-b border-outline-variant last:border-b-0 hover:bg-surface-container-low">
+        <span class="flex items-center gap-md min-w-0">
+          <span class="w-9 h-9 rounded-full bg-surface-container border border-outline-variant flex items-center justify-center font-label text-label-md shrink-0 overflow-hidden">
+            <template x-if="c.photo_url"><img :src="c.photo_url" alt="" loading="lazy" class="w-full h-full object-cover"></template>
+            <span x-show="!c.photo_url" x-text="initials(fullName(c))"></span>
+          </span>
+          <span class="flex flex-col min-w-0">
+            <span class="font-title text-title-md truncate" x-text="fullName(c)"></span>
+            <span class="lg:hidden text-body-sm text-on-surface-variant truncate" x-text="listSubline(c)"></span>
+          </span>
+        </span>
+        <span class="hidden lg:block text-body-sm tabular-nums" x-text="c.last_order_on ? fmtDate(c.last_order_on) : '-'"></span>
+        <span class="hidden lg:block text-body-sm text-on-surface-variant truncate" x-text="c.last_item || '-'"></span>
+        <span class="hidden lg:block text-body-sm tabular-nums" x-text="c.club_ready ? 'Ready' : Math.min(c.club_items, clubNeeded) + ' of ' + clubNeeded"></span>
+        <span><span class="font-label text-label-md rounded-full px-md py-xs whitespace-nowrap" :class="status(c).cls" x-text="status(c).label"></span></span>
+      </a>
+    </template>
+  </section>
+
+  <!-- Board -->
+  <section x-show="view === 'board' && customers.length" x-cloak aria-label="Customers by status"
+           class="flex gap-md overflow-x-auto snap-x snap-mandatory -mx-lg px-lg lg:mx-0 lg:px-0 pb-md items-start">
+    <template x-for="col in board()" :key="col.key">
+      <div class="snap-start shrink-0 w-[82vw] max-w-[300px] lg:w-auto lg:flex-1 lg:min-w-[210px] bg-surface-container-low border border-outline-variant rounded-xl p-md flex flex-col gap-sm">
+        <div class="flex items-center justify-between gap-sm px-xs pb-xs">
+          <span class="font-label text-label-md rounded-full px-md py-xs" :class="col.cls" x-text="col.label"></span>
+          <span class="font-label text-label-md text-on-surface-variant tabular-nums" x-text="col.items.length"></span>
+        </div>
+        <template x-for="c in col.items.slice(0, col.shown)" :key="c.id">
+          <a :href="'/customer?id=' + c.id" class="bg-surface-container-lowest border border-outline-variant rounded-lg p-md flex items-center gap-sm hover:border-primary">
+            <span class="w-9 h-9 rounded-full bg-surface-container border border-outline-variant flex items-center justify-center font-label text-label-md shrink-0 overflow-hidden">
+              <template x-if="c.photo_url"><img :src="c.photo_url" alt="" loading="lazy" class="w-full h-full object-cover"></template>
+              <span x-show="!c.photo_url" x-text="initials(fullName(c))"></span>
+            </span>
+            <span class="flex flex-col min-w-0">
+              <span class="font-title text-title-md truncate" x-text="shortName(c)"></span>
+              <span class="text-body-sm text-on-surface-variant truncate" x-text="c.last_order_on ? 'Last order ' + fmtDate(c.last_order_on) : 'No orders yet'"></span>
+            </span>
+          </a>
+        </template>
+        <button x-show="col.items.length > col.shown" type="button" @click="more[col.key] = (more[col.key] || 0) + 25"
+                class="font-label text-label-md text-primary underline underline-offset-4 py-xs" x-text="'Show ' + Math.min(25, col.items.length - col.shown) + ' more'"></button>
+        <p x-show="!col.items.length" class="text-body-sm text-on-surface-variant px-xs py-sm">No one here right now.</p>
+      </div>
     </template>
   </section>
 
@@ -74,16 +150,68 @@
   </template>
 </main>
 <script>
+  const CUSTOMER_STATUS = {
+    club_ready: { key: "club_ready", label: "30% ready", cls: "bg-pink-container text-on-pink-container" },
+    follow_up: { key: "follow_up", label: "Check-in due", cls: "bg-sky-container text-on-sky-container" },
+    active: { key: "active", label: "Active", cls: "bg-teal-container text-on-teal-container" },
+    quiet: { key: "quiet", label: "Quiet lately", cls: "bg-amber-container text-on-amber-container" },
+    none: { key: "none", label: "No orders yet", cls: "bg-surface-container text-on-surface-variant" },
+  };
+  const CUSTOMER_SORTS = [
+    { key: "name", label: "Name, A to Z" },
+    { key: "name_desc", label: "Name, Z to A" },
+    { key: "recent", label: "Newest order first" },
+    { key: "longest", label: "Longest since an order" },
+    { key: "club", label: "Closest to 30%" },
+    { key: "status", label: "Status" },
+  ];
   function customersPage() {
     return {
       q: "", filter: query("filter") || "all", customers: [], total: 0, clubNeeded: 10, quietSince: "", loaded: false, error: "",
+      views: [
+        { key: "cards", label: "Cards", icon: "grid_view" },
+        { key: "list", label: "List", icon: "view_list" },
+        { key: "board", label: "Board", icon: "view_kanban" },
+      ],
+      view: savedView("customers", ["cards", "list", "board"], "cards"),
+      sorts: CUSTOMER_SORTS,
+      sort: savedSort("customers", CUSTOMER_SORTS.map((s) => s.key), "name"),
+      more: {},
+      setView(v) { this.view = v; rememberView("customers", v); },
       // One tag per card, most useful first. The color lives in the tag, so the cards stay calm.
       status(c) {
-        if (c.club_ready) return { label: "30% ready", cls: "bg-pink-container text-on-pink-container" };
-        if (c.follow_up_due) return { label: "Check-in due", cls: "bg-sky-container text-on-sky-container" };
-        if (!c.last_order_on) return { label: "No orders yet", cls: "bg-surface-container text-on-surface-variant" };
-        if (this.quietSince && c.last_order_on < this.quietSince) return { label: "Quiet lately", cls: "bg-amber-container text-on-amber-container" };
-        return { label: "Active", cls: "bg-teal-container text-on-teal-container" };
+        if (c.club_ready) return CUSTOMER_STATUS.club_ready;
+        if (c.follow_up_due) return CUSTOMER_STATUS.follow_up;
+        if (!c.last_order_on) return CUSTOMER_STATUS.none;
+        if (this.quietSince && c.last_order_on < this.quietSince) return CUSTOMER_STATUS.quiet;
+        return CUSTOMER_STATUS.active;
+      },
+      subline(c) {
+        return c.last_order_on ? fmtDate(c.last_order_on) + (c.last_item ? " · " + c.last_item : "") : (c.favorites || c.phone || c.email || "Add her favorites anytime");
+      },
+      listSubline(c) {
+        if (this.sort === "club") return c.club_ready ? "30% ready" : Math.min(c.club_items, this.clubNeeded) + " of " + this.clubNeeded + " to 30%";
+        return c.last_order_on ? "Last order " + fmtDate(c.last_order_on) : "No orders yet";
+      },
+      sorted() {
+        const name = (c) => fullName(c).toLowerCase();
+        const byName = (a, b) => name(a).localeCompare(name(b));
+        const order = Object.keys(CUSTOMER_STATUS);
+        const cmp = {
+          name: byName,
+          name_desc: (a, b) => byName(b, a),
+          recent: (a, b) => (b.last_order_on || "").localeCompare(a.last_order_on || "") || byName(a, b),
+          longest: (a, b) => (a.last_order_on || "9999").localeCompare(b.last_order_on || "9999") || byName(a, b),
+          club: (a, b) => (b.club_ready - a.club_ready) || (b.club_items - a.club_items) || byName(a, b),
+          status: (a, b) => (order.indexOf(this.status(a).key) - order.indexOf(this.status(b).key)) || byName(a, b),
+        }[this.sort] || byName;
+        return [...this.customers].sort(cmp);
+      },
+      board() {
+        const cols = Object.values(CUSTOMER_STATUS).map((s) => ({ ...s, items: [], shown: 25 + (this.more[s.key] || 0) }));
+        for (const c of this.customers) cols.find((x) => x.key === this.status(c).key).items.push(c);
+        for (const col of cols) col.items.sort((a, b) => (b.last_order_on || "").localeCompare(a.last_order_on || ""));
+        return cols;
       },
       filters: [
         { key: "all", label: "All", cls: "bg-surface-container-low text-on-surface border-outline-variant" },
