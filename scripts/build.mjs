@@ -16,6 +16,7 @@ const primary = [
 export const more = [
   { key: "goals", label: "Goals", icon: "trending_up" },
   { key: "money", label: "Money", icon: "savings" },
+  { key: "front-load", label: "Front-Load Day", icon: "local_florist" },
   { key: "club", label: "30% Club", icon: "favorite" },
   { key: "gifts", label: "Gifts & Boxes", icon: "featured_seasonal_and_gifts" },
   { key: "win-back", label: "Win-Back", icon: "waving_hand" },

@@ -88,7 +88,7 @@ async function findDuplicate(ctx: Ctx, no: string | null, orderedOn: string | nu
   }
   if (!orderedOn) return null;
   return ctx.db.first<{ id: string; ordered_on: string }>(
-    "SELECT id, ordered_on FROM senegence_orders WHERE distributor_id = ?1 AND ordered_on = ?2 AND retail_cents = ?3", orderedOn, retail,
+    "SELECT id, ordered_on FROM senegence_orders WHERE distributor_id = ?1 AND status = 'placed' AND ordered_on = ?2 AND retail_cents = ?3", orderedOn, retail,
   );
 }
 
@@ -260,6 +260,12 @@ route("POST", "/api/senegence/orders", async (ctx) => {
       l.id, orderId, l.product_id, l.item_id, l.description, l.quantity, l.pv_x100, l.price_cents, l.total_pv_x100, l.total_cost_cents,
     ));
     if (l.product_id) st.push(...catalogUpdate(ctx, l, kind, discountPct, orderedOn));
+  }
+  // Her real stock order is in, so the Front-Load plan for it is done.
+  if (kind === "stock") {
+    st.push(ctx.db.prepare(
+      "DELETE FROM senegence_order_lines WHERE distributor_id = ?1 AND senegence_order_id IN (SELECT id FROM senegence_orders WHERE distributor_id = ?1 AND status = 'draft')"));
+    st.push(ctx.db.prepare("DELETE FROM senegence_orders WHERE distributor_id = ?1 AND status = 'draft'"));
   }
   try {
     await ctx.db.batch(st);

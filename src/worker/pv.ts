@@ -117,3 +117,24 @@ export function shiftMonth(month: string, by: number) {
   const t = y * 12 + (m - 1) + by;
   return `${Math.floor(t / 12)}-${pad((t % 12) + 1)}`;
 }
+
+/** Where one order's PV sits on the discount tiers: the tier it reaches, the next one, and PV to go. */
+export function orderTier(pvX100: number, tiers: Tier[]) {
+  const pv = pvX100 / 100;
+  let now = tiers[0];
+  for (const t of tiers) if (pv >= t.minPv) now = t;
+  const next = tiers.find((t) => t.minPv > pv) ?? null;
+  const top = tiers[tiers.length - 1];
+  return {
+    pct: pv >= now.minPv ? now.pct : 0,
+    next: next ? { pct: next.pct, min_pv: next.minPv, to_go: Math.ceil((next.minPv - pv) * 100) / 100 } : null,
+    top_pv: top.minPv,
+    fill_pct: top.minPv > 0 ? Math.min(100, Math.round((pv / top.minPv) * 1000) / 10) : 100,
+  };
+}
+
+/** Today's front-load banner shows on her chosen day, or the last day of a short month. */
+export function isFrontLoadDay(today: string, day: number) {
+  const last = daysInMonth(today.slice(0, 7));
+  return Number(today.slice(8, 10)) === Math.min(Math.max(1, day), last);
+}

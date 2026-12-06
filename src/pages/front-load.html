@@ -1,0 +1,227 @@
+<!--meta {"title": "Front-Load Day", "nav": "front-load"} -->
+<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl" x-data="frontLoadPage()" x-init="load()">
+  <header class="flex flex-col gap-xs pb-lg border-b border-outline-variant">
+    <span class="font-label text-label-md text-primary">More · Front-Load Day</span>
+    <h1 class="font-display text-display-lg-mobile lg:text-display-lg">Front-Load Day</h1>
+    <p class="text-body-md text-on-surface-variant text-pretty">Everything for your big order in one place: who has a reward waiting, who is due for a refill, and how close your order is to the next discount.</p>
+  </header>
+
+  <template x-if="error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" role="alert" x-text="error"></p></template>
+
+  <template x-if="d">
+    <div class="flex flex-col gap-xl">
+      <!-- PV meter for the order she is building -->
+      <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-md" aria-labelledby="meter-title">
+        <div class="flex items-baseline justify-between gap-md flex-wrap">
+          <h2 id="meter-title" class="font-title text-title-lg">Your order</h2>
+          <span class="text-body-sm text-on-surface-variant" x-text="'Placed this month so far: ' + fmtPv(d.month_pv_x100) + ' PV'"></span>
+        </div>
+        <div class="flex items-baseline gap-sm">
+          <span class="font-display text-display-lg-mobile tabular-nums" x-text="fmtPv(planPv())"></span>
+          <span class="text-body-md text-on-surface-variant" x-text="'PV of ' + d.meter.top_pv.toLocaleString('en-US')"></span>
+        </div>
+        <div class="relative h-3 rounded-full bg-surface-container-high" role="progressbar" :aria-valuenow="Math.round(planPv() / 100)" aria-valuemin="0" :aria-valuemax="d.meter.top_pv">
+          <div class="h-full rounded-full transition-all" :class="meter().next ? 'bg-sky' : 'bg-teal'" :style="'width:' + meter().fill_pct + '%'"></div>
+          <template x-for="t in d.tiers.filter((x) => x.minPv > 0)" :key="t.minPv">
+            <span class="absolute top-0 h-3 w-[2px] bg-surface-container-lowest" :style="'left:' + Math.min(100, (t.minPv / d.meter.top_pv) * 100) + '%'"></span>
+          </template>
+        </div>
+        <div class="flex justify-between text-body-sm text-on-surface-variant tabular-nums">
+          <template x-for="t in d.tiers" :key="t.minPv"><span x-text="t.pct + '% at ' + t.minPv"></span></template>
+        </div>
+        <p class="text-body-md text-pretty inline-flex items-start gap-xs">
+          <span x-show="!meter().next" class="material-symbols-outlined icon-filled text-[20px] text-teal" aria-hidden="true">celebration</span>
+          <span x-text="meterWords()"></span>
+        </p>
+
+        <!-- Lines -->
+        <div x-show="lines.length" class="flex flex-col divide-y divide-outline-variant bg-surface-container-lowest border border-outline-variant rounded-xl">
+          <template x-for="l in lines" :key="l.product_id">
+            <div class="p-md flex items-center gap-sm">
+              <span class="flex-1 min-w-0 flex flex-col">
+                <span class="font-title text-title-md truncate" x-text="l.name"></span>
+                <span class="text-body-sm text-on-surface-variant" x-text="l.pv_x100 ? fmtPv(l.pv_x100) + ' PV each' : 'No PV in your catalog yet'"></span>
+              </span>
+              <button type="button" @click="bump(l, -1)" class="w-10 h-10 rounded-full border border-outline-variant flex items-center justify-center" :aria-label="'One less ' + l.name"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">remove</span></button>
+              <span class="w-8 text-center font-title text-title-md tabular-nums" x-text="l.quantity"></span>
+              <button type="button" @click="bump(l, 1)" class="w-10 h-10 rounded-full border border-outline-variant flex items-center justify-center" :aria-label="'One more ' + l.name"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span></button>
+            </div>
+          </template>
+        </div>
+
+        <!-- Suggestions from refills -->
+        <div x-show="d.suggestions.length" class="flex flex-col gap-xs">
+          <span class="font-label text-label-md">Your refill customers will want</span>
+          <div class="flex flex-wrap gap-xs">
+            <template x-for="s in d.suggestions" :key="s.product_id">
+              <button type="button" @click="add({ id: s.product_id, master_name: s.name, pv_x100: s.pv_x100 }, s.customers)"
+                      class="bg-surface-container-lowest border border-outline-variant rounded-full px-md py-xs min-h-10 inline-flex items-center gap-xs text-body-sm hover:border-primary">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span><span x-text="s.name + ' ×' + s.customers"></span></button>
+            </template>
+          </div>
+        </div>
+
+        <!-- Catalog search -->
+        <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Add from your catalog</span>
+          <input x-model="q" @input.debounce.250ms="search()" type="search" placeholder="Search a product or Item ID" class="field"></label>
+        <div x-show="results.length" class="flex flex-col divide-y divide-outline-variant border border-outline-variant rounded-xl bg-surface-container-lowest">
+          <template x-for="p in results" :key="p.id">
+            <button type="button" @click="add(p, 1)" class="p-md flex items-center gap-md text-left hover:bg-surface-container-low">
+              <span class="flex-1 min-w-0 flex flex-col"><span class="font-title text-title-md truncate" x-text="p.master_name"></span>
+                <span class="text-body-sm text-on-surface-variant" x-text="[p.sku, p.pv_x100 ? fmtPv(p.pv_x100) + ' PV' : 'no PV yet'].filter(Boolean).join(' · ')"></span></span>
+              <span class="material-symbols-outlined text-primary" aria-hidden="true">add_circle</span>
+            </button>
+          </template>
+        </div>
+        <div class="flex items-center justify-between gap-md flex-wrap">
+          <span class="text-body-sm text-on-surface-variant" x-text="saving ? 'Saving...' : lines.length ? 'Your plan saves as you go.' : ''"></span>
+          <button x-show="lines.length" type="button" @click="clearPlan()" class="font-label text-label-md underline underline-offset-2 min-h-10">Clear the plan</button>
+        </div>
+        <p class="text-body-sm text-on-surface-variant text-pretty">This is only a plan. Place the order on the SeneGence site, then paste the invoice on <a href="/senegence" class="underline underline-offset-2">SeneGence Orders</a>. That adds the PV and clears this plan.</p>
+      </section>
+
+      <!-- 30% rewards -->
+      <section class="flex flex-col gap-sm" aria-labelledby="rewards-title">
+        <div class="flex items-baseline justify-between gap-md">
+          <h2 id="rewards-title" class="font-title text-title-lg">30% off waiting</h2>
+          <a href="/club" class="font-label text-label-md text-primary underline underline-offset-2">30% Club</a>
+        </div>
+        <p x-show="!d.rewards.length" class="text-body-md text-on-surface-variant">No unused rewards right now.</p>
+        <template x-for="r in d.rewards" :key="r.id">
+          <div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-lg flex flex-col gap-sm">
+            <div class="flex items-center gap-md">
+              <a :href="'/customer?id=' + r.customer_id" class="flex-1 min-w-0 font-title text-title-md truncate hover:underline" x-text="fullName(r)"></a>
+              <span :class="r.days_left <= 14 ? 'bg-warning-container text-on-warning-container' : 'bg-surface-container text-on-surface-variant'" class="rounded-full px-md py-xs text-body-sm shrink-0"
+                    x-text="'Good through ' + fmtDate(r.expires_on) + (r.days_left <= 14 ? ' (' + r.days_left + (r.days_left === 1 ? ' day)' : ' days)') : '')"></span>
+            </div>
+            <p class="text-body-sm text-on-surface-variant text-pretty" x-text="r.message"></p>
+            <div class="flex items-center gap-md flex-wrap">
+              <button type="button" @click="copyReward(r)" class="bg-primary text-on-primary rounded-full px-lg py-xs min-h-10 font-label text-label-md">Copy message</button>
+              <a x-show="r.phone" :href="smsLink(r.phone, r.message)" class="font-label text-label-md text-primary underline underline-offset-4">Text it</a>
+              <a x-show="messengerHref(r.messenger_url)" :href="messengerHref(r.messenger_url)" target="_blank" rel="noopener" class="font-label text-label-md text-primary underline underline-offset-4">Messenger</a>
+              <span x-show="r.status === 'notified'" class="text-body-sm text-on-surface-variant">Already told</span>
+            </div>
+          </div>
+        </template>
+      </section>
+
+      <!-- Refills -->
+      <section class="flex flex-col gap-sm" aria-labelledby="refills-title">
+        <h2 id="refills-title" class="font-title text-title-lg">Due for a refill</h2>
+        <p x-show="!d.refills.length" class="text-body-md text-on-surface-variant">Nobody is due for a refill in the next three weeks.</p>
+        <template x-for="r in d.refills" :key="r.id">
+          <div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-lg flex flex-col gap-sm">
+            <div class="flex items-center gap-md">
+              <span class="flex-1 min-w-0 flex flex-col">
+                <a :href="'/customer?id=' + r.customer_id" class="font-title text-title-md truncate hover:underline" x-text="fullName(r)"></a>
+                <span class="text-body-sm text-on-surface-variant truncate" x-text="r.product"></span>
+              </span>
+              <span class="text-body-sm text-on-surface-variant shrink-0" x-text="(r.overdue ? 'Was due ' : 'Due ') + fmtDate(r.due_on)"></span>
+            </div>
+            <div class="flex items-center gap-md flex-wrap">
+              <button type="button" @click="copyText(r.message)" class="bg-surface-container-low border border-outline-variant rounded-full px-lg py-xs min-h-10 font-label text-label-md hover:border-primary">Copy message</button>
+              <a x-show="r.phone" :href="smsLink(r.phone, r.message)" class="font-label text-label-md text-primary underline underline-offset-4">Text it</a>
+              <button x-show="r.product_id" type="button" @click="add({ id: r.product_id, master_name: r.product, pv_x100: r.pv_x100 }, 1)" class="font-label text-label-md text-primary underline underline-offset-4 min-h-10">Add one to my order</button>
+            </div>
+          </div>
+        </template>
+      </section>
+
+      <!-- Restock note -->
+      <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-md" aria-labelledby="restock-title">
+        <h2 id="restock-title" class="font-title text-title-lg">Restock note</h2>
+        <p class="text-body-sm text-on-surface-variant text-pretty">For your customer group, a story, or anyone you'd like to ask before you order.</p>
+        <textarea x-model="restock" rows="4" class="field" aria-label="Restock note"></textarea>
+        <div class="flex items-center gap-md flex-wrap">
+          <button type="button" @click="copyText(restockText())" class="bg-primary text-on-primary rounded-full px-lg py-xs min-h-10 font-label text-label-md">Copy note</button>
+          <button x-show="restock !== d.restock.body" type="button" @click="saveSettings(true)" class="font-label text-label-md text-primary underline underline-offset-4 min-h-10">Keep this wording</button>
+        </div>
+      </section>
+
+      <!-- When -->
+      <section class="flex items-center gap-md flex-wrap text-body-md">
+        <label for="fl-day">Show the Front-Load reminder on Today on day</label>
+        <input id="fl-day" x-model="day" type="number" min="1" max="31" inputmode="numeric" class="field w-20">
+        <span>of each month.</span>
+        <button x-show="Number(day) !== d.front_load_day" type="button" @click="saveSettings(false)" class="bg-surface-container-lowest border border-outline-variant rounded-full px-lg py-xs min-h-10 font-label text-label-md hover:border-primary">Save</button>
+      </section>
+    </div>
+  </template>
+</main>
+
+<script>
+  function frontLoadPage() {
+    return {
+      d: null, error: "", lines: [], q: "", results: [], saving: false, restock: "", day: 1, timer: null,
+      async load() {
+        try {
+          const d = await api("/front-load");
+          this.d = d; this.error = "";
+          this.restock = d.restock.body; this.day = d.front_load_day;
+          this.lines = (d.draft?.lines || []).map((l) => ({ product_id: l.product_id, name: l.description, pv_x100: l.pv_x100, quantity: l.quantity }));
+        } catch (e) { this.error = e.message; }
+      },
+      planPv() { return this.lines.reduce((t, l) => t + (l.pv_x100 || 0) * l.quantity, 0); },
+      meter() {
+        const tiers = this.d.tiers, pv = this.planPv() / 100;
+        let now = tiers[0];
+        for (const t of tiers) if (pv >= t.minPv) now = t;
+        const next = tiers.find((t) => t.minPv > pv);
+        const top = tiers[tiers.length - 1].minPv;
+        return { pct: now.pct, next: next ? { pct: next.pct, to_go: Math.ceil((next.minPv - pv) * 100) / 100 } : null, fill_pct: top ? Math.min(100, (pv / top) * 100) : 100 };
+      },
+      meterWords() {
+        const m = this.meter();
+        if (!this.lines.length) return "Add products below and watch your discount grow.";
+        const now = `${m.pct}% off so far.`;
+        if (!m.next) return `${now} You've reached the top discount.`;
+        return `${now} ${m.next.to_go.toLocaleString("en-US")} PV more for ${m.next.pct}% off.`;
+      },
+      restockText() { return this.restock.replaceAll("{first_name}", "there"); },
+      async search() {
+        const q = this.q.trim();
+        if (q.length < 2) { this.results = []; return; }
+        try { this.results = (await api(`/products?q=${encodeURIComponent(q)}`)).products.slice(0, 12); } catch (e) { this.error = e.message; }
+      },
+      add(p, n) {
+        const l = this.lines.find((x) => x.product_id === p.id);
+        if (l) l.quantity += n;
+        else this.lines.push({ product_id: p.id, name: p.master_name, pv_x100: p.pv_x100 == null ? null : Number(p.pv_x100), quantity: n });
+        this.q = ""; this.results = [];
+        toast(`Added ${p.master_name}.`);
+        this.save();
+      },
+      bump(l, by) {
+        l.quantity = Math.max(0, l.quantity + by);
+        if (!l.quantity) this.lines = this.lines.filter((x) => x !== l);
+        this.save();
+      },
+      save() {
+        clearTimeout(this.timer);
+        this.timer = setTimeout(async () => {
+          this.saving = true;
+          try { await api("/front-load/draft", { method: "PUT", body: { lines: this.lines.map((l) => ({ product_id: l.product_id, quantity: l.quantity })) } }); }
+          catch (e) { this.error = e.message; }
+          finally { this.saving = false; }
+        }, 400);
+      },
+      async clearPlan() {
+        try { await api("/front-load/draft", { method: "DELETE" }); this.lines = []; toast("Plan cleared."); } catch (e) { this.error = e.message; }
+      },
+      async copyReward(r) {
+        await copyText(r.message);
+        if (r.status === "not_notified") {
+          try { await api(`/club/${r.id}/notified`, { method: "POST" }); r.status = "notified"; } catch {}
+        }
+      },
+      async saveSettings(withNote) {
+        try {
+          await api("/front-load/settings", { method: "PUT", body: { front_load_day: Number(this.day), ...(withNote ? { restock: this.restock } : {}) } });
+          if (withNote) this.d.restock.body = this.restock.trim();
+          this.d.front_load_day = Number(this.day);
+          toast("Saved.");
+        } catch (e) { this.error = e.message; }
+      },
+    };
+  }
+</script>

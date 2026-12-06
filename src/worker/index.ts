@@ -13,6 +13,7 @@ import "./imports";
 import "./senegence";
 import "./goals";
 import "./money";
+import "./frontload";
 import "./square/connect";
 import "./square/sync";
 import "./square/invoice";

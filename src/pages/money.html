@@ -328,7 +328,7 @@
             <select x-model="entry.business" class="field"><template x-for="(name, key) in m.labels.business" :key="key"><option :value="key" x-text="name" :selected="key === entry.business"></option></template></select></label>
           <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Note (optional)</span><input x-model="entry.note" type="text" class="field"></label>
           <div class="flex items-center gap-md flex-wrap">
-            <img x-show="entry.receiptPreview || entry.receipt_photo_id" :src="entry.receiptPreview || ('/api/photos/' + entry.receipt_photo_id)" alt="Receipt" class="w-20 h-20 object-cover rounded-lg border border-outline-variant">
+            <img x-show="entry.receiptPreview || entry.receipt_photo_id" :src="entry.receiptPreview || (entry.receipt_photo_id ? '/api/photos/' + entry.receipt_photo_id : '')" alt="Receipt" class="w-20 h-20 object-cover rounded-lg border border-outline-variant">
             <button type="button" @click="chooseReceipt()" class="font-label text-label-md text-primary underline underline-offset-2 min-h-10 inline-flex items-center gap-xs">
               <span class="material-symbols-outlined text-[18px]" aria-hidden="true">photo_camera</span><span x-text="entry.receiptPreview || entry.receipt_photo_id ? 'Change receipt photo' : 'Add a receipt photo'"></span></button>
             <a x-show="entry.receipt_photo_id && !entry.receiptPreview" :href="'/api/photos/' + entry.receipt_photo_id" target="_blank" rel="noopener" class="font-label text-label-md underline underline-offset-2">Open</a>

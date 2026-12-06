@@ -10,6 +10,7 @@ const FALLBACK: Templates = {
   win_back: "Hi {first_name}! Thinking of you today. I hope you're doing well.",
   club_earned: "Hi {first_name}! Good news: you've earned 30% off, good through {expires_on}.",
   club_expiring: "Hi {first_name}! A gentle reminder that your 30% off is good through {expires_on}.",
+  restock: "Hi {first_name}! I'm placing my SeneGence order this week. If anything is running low or there's something you've been wanting to try, let me know and I'll add it for you.",
 };
 export const TEMPLATE_KINDS = Object.keys(FALLBACK);
 

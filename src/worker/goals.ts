@@ -8,12 +8,12 @@ import { isDate } from "./dates";
 import { loadSettings } from "./settings";
 import {
   parseTiers, parseLevels, formatTiers, formatLevels, quarterOf, quarterDaysLeft, weekBuckets, weekOfDay, pace, levelFor,
-  tripProgress, shiftMonth, lastDay,
+  tripProgress, shiftMonth, lastDay, isFrontLoadDay,
 } from "./pv";
 
 interface PvSettings {
   pv_goal_month: number; pv_tiers: string; senesales_levels: string; rank_pv: number;
-  maiden_first_line: number; royal_first_line: number; celebrate: number;
+  maiden_first_line: number; royal_first_line: number; celebrate: number; front_load_day: number;
 }
 
 async function pvSettings(ctx: Ctx) {
@@ -21,10 +21,10 @@ async function pvSettings(ctx: Ctx) {
     `SELECT COALESCE(pv_goal_month, 3000) AS pv_goal_month, COALESCE(pv_tiers, '') AS pv_tiers,
             COALESCE(senesales_levels, '') AS senesales_levels, COALESCE(rank_pv, 300) AS rank_pv,
             COALESCE(maiden_first_line, 3) AS maiden_first_line, COALESCE(royal_first_line, 5) AS royal_first_line,
-            COALESCE(celebrate, 1) AS celebrate
+            COALESCE(celebrate, 1) AS celebrate, COALESCE(front_load_day, 1) AS front_load_day
        FROM distributors d LEFT JOIN settings s ON s.distributor_id = d.id WHERE d.id = ?1`,
   );
-  const s = r ?? { pv_goal_month: 3000, pv_tiers: "", senesales_levels: "", rank_pv: 300, maiden_first_line: 3, royal_first_line: 5, celebrate: 1 };
+  const s = r ?? { pv_goal_month: 3000, pv_tiers: "", senesales_levels: "", rank_pv: 300, maiden_first_line: 3, royal_first_line: 5, celebrate: 1, front_load_day: 1 };
   return { ...s, tiers: parseTiers(s.pv_tiers), levels: parseLevels(s.senesales_levels) };
 }
 
@@ -105,6 +105,7 @@ async function pulse(ctx: Ctx) {
     quarter: { label: q.label, pv_x100: qPv, days_left: quarterDaysLeft(q, s.today), ...levelFor(ps.levels, qPv) },
     last_year: ly && ly.pv_x100 > 0 ? { month: lastYear, pv_x100: ly.pv_x100 } : null,
     stock_sold_x100: stockSold?.pv ?? 0,
+    front_load_day: isFrontLoadDay(s.today, ps.front_load_day),
   };
 }
 
