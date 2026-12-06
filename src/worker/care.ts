@@ -146,8 +146,8 @@ route("GET", "/api/today", async (ctx) => {
       s.today,
     ),
     ctx.db.first<{ orders: number; sales: number; new_faces: number }>(
-      `SELECT (SELECT COUNT(*) FROM orders WHERE distributor_id = ?1 AND substr(sold_on, 1, 7) = ?2) AS orders,
-              (SELECT COALESCE(SUM(total_cents), 0) FROM orders WHERE distributor_id = ?1 AND substr(sold_on, 1, 7) = ?2) AS sales,
+      `SELECT (SELECT COUNT(*) FROM orders WHERE distributor_id = ?1 AND substr(sold_on, 1, 7) = ?2 AND source != 'senegence_web') AS orders,
+              (SELECT COALESCE(SUM(total_cents), 0) FROM orders WHERE distributor_id = ?1 AND substr(sold_on, 1, 7) = ?2 AND source != 'senegence_web') AS sales,
               (SELECT COUNT(*) FROM customers WHERE distributor_id = ?1 AND archived_at IS NULL AND substr(COALESCE(customer_since, created_at), 1, 7) = ?2) AS new_faces`,
       month,
     ),

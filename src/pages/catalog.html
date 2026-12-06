@@ -60,6 +60,8 @@
           <button type="button" @click="openEdit(p)" class="text-left flex flex-col gap-xs min-w-0 hover:opacity-80">
             <span class="font-title text-title-md text-pretty" x-text="p.master_name"></span>
             <span class="text-body-sm text-on-surface-variant" x-text="p.days_to_reorder ? 'Reorder about every ' + p.days_to_reorder + ' days' : 'No run-out reminder'"></span>
+            <span x-show="p.pv_x100 || p.wholesale_cents" class="text-body-sm text-on-surface-variant tabular-nums"
+                  x-text="[p.pv_x100 ? fmtPv(p.pv_x100) + ' PV' : '', p.wholesale_cents ? 'Your cost ' + money(p.wholesale_cents) : ''].filter(Boolean).join(' · ')"></span>
           </button>
           <span class="font-title text-title-md tabular-nums shrink-0" x-text="money(p.price_cents)"></span>
         </div>
@@ -107,6 +109,11 @@
               <input x-model="editing.price" type="text" inputmode="decimal" placeholder="25.00" class="field pl-8"></span></label>
             <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Days to reorder</span>
               <input x-model="editing.days_to_reorder" type="number" min="1" max="730" inputmode="numeric" placeholder="60" class="field"></label>
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">PV</span>
+              <input x-model="editing.pv" type="text" inputmode="decimal" placeholder="27.5" class="field"></label>
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Your cost</span>
+              <span class="relative flex items-center"><span class="absolute left-4 text-on-surface-variant" aria-hidden="true">$</span>
+              <input x-model="editing.cost" type="text" inputmode="decimal" placeholder="Filled from your stock orders" class="field pl-8"></span></label>
             <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Category</span>
               <select x-model="editing.category" class="field"><option value="">Choose...</option>
                 <template x-for="c in categories" :key="c"><option :value="c" x-text="c" :selected="editing.category === c"></option></template></select></label>
@@ -152,18 +159,22 @@
       openNew() {
         this.formError = "";
         this.editing = { master_name: "", price: "", days_to_reorder: "", category: this.category !== "All" ? this.category : "",
-                         sku: "", line: "", shade: "", square_name: "", senegence_name: "", counts_toward_club: true, is_mini: false, hidden: false };
+                         sku: "", line: "", shade: "", square_name: "", senegence_name: "", counts_toward_club: true, is_mini: false, hidden: false,
+                         pv: "", cost: "" };
         this.$nextTick(() => this.$refs.pname && this.$refs.pname.focus());
       },
       openEdit(p) {
         this.formError = "";
         this.editing = { ...p, price: toDollars(p.price_cents), days_to_reorder: p.days_to_reorder ?? "",
+                         pv: p.pv_x100 == null ? "" : String(p.pv_x100 / 100), cost: toDollars(p.wholesale_cents),
                          counts_toward_club: !!p.counts_toward_club, is_mini: !!p.is_mini, hidden: !p.active };
       },
       async save() {
         const e = this.editing;
         this.busy = true;
-        const body = { ...e, price_cents: toCents(e.price), days_to_reorder: e.days_to_reorder === "" ? null : e.days_to_reorder, active: !e.hidden };
+        const body = { ...e, price_cents: toCents(e.price), days_to_reorder: e.days_to_reorder === "" ? null : e.days_to_reorder, active: !e.hidden,
+                       pv_x100: String(e.pv).trim() === "" ? null : Math.round(parseFloat(e.pv) * 100),
+                       wholesale_cents: String(e.cost).trim() === "" ? null : toCents(e.cost) };
         try {
           await api(e.id ? `/products/${e.id}` : "/products", { method: e.id ? "PUT" : "POST", body });
           this.editing = null;

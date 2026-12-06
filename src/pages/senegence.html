@@ -1,0 +1,400 @@
+<!--meta {"title": "SeneGence Orders", "nav": "senegence"} -->
+<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl" x-data="senegencePage()" x-init="load()">
+  <header class="flex flex-col gap-xs pb-lg border-b border-outline-variant">
+    <span class="font-label text-label-md text-primary">More · SeneGence Orders</span>
+    <div class="flex items-end justify-between gap-md">
+      <h1 class="font-display text-display-lg-mobile lg:text-display-lg">SeneGence orders</h1>
+      <button x-show="mode === 'list'" type="button" @click="startPaste()" class="bg-primary text-on-primary rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs shrink-0 hover:opacity-90">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">content_paste</span><span class="font-label text-label-md">Paste invoice</span>
+      </button>
+    </div>
+    <p class="text-body-sm text-on-surface-variant text-pretty">Paste an invoice and SeneServe reads it for you: PV, your cost, and website customers in one step.</p>
+  </header>
+
+  <template x-if="error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" role="alert" x-text="error"></p></template>
+
+  <!-- 1. Paste -->
+  <section x-show="mode === 'paste'" x-cloak class="bg-sky-container/65 border border-sky/25 rounded-xl p-xl flex flex-col gap-lg">
+    <div class="flex flex-col gap-xs">
+      <h2 class="font-headline text-headline-md">Paste your invoice</h2>
+      <p class="text-body-sm text-on-surface-variant text-pretty">Open the SeneGence order email or your back office order. Select from the order number or date down to the order total, copy, and paste it here. The table needs the columns Quantity, Item ID, Description, PV, Price, Total PV and Total Cost.</p>
+    </div>
+    <label class="flex flex-col gap-xs">
+      <span class="sr-only">Invoice text</span>
+      <textarea x-ref="paste" x-model="pasteText" rows="9" class="field font-mono text-[13px]"
+                placeholder="Quantity  Item ID  Description  PV  Price  Total PV  Total Cost&#10;1  3279D  Light MakeSense Tinted Moisturizer  24.00  $48  24.00  $48"></textarea>
+    </label>
+    <div class="flex flex-wrap gap-sm">
+      <button type="button" @click="read()" :disabled="busy || !pasteText.trim()" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 font-label text-label-md disabled:opacity-50" x-text="busy ? 'Reading...' : 'Read invoice'"></button>
+      <button type="button" @click="mode = 'list'; error = ''" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md">Cancel</button>
+    </div>
+  </section>
+
+  <!-- 2. Preview -->
+  <template x-if="mode === 'preview' && p">
+    <section class="flex flex-col gap-lg">
+      <p x-show="p.duplicate" class="bg-amber-container text-on-amber-container rounded-xl p-lg text-body-md"
+         x-text="p.duplicate ? (form.senegence_no ? 'You already saved this order on ' + fmtDate(p.duplicate.ordered_on, true) + '. Nothing new to add.' : 'This looks like an order you saved on ' + fmtDate(p.duplicate.ordered_on, true) + ' (same date and total). If it\'s a different order, you can still save it.') : ''"></p>
+
+      <div class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-lg">
+        <div class="flex flex-col gap-sm">
+          <span class="font-label text-label-md">Whose order is this?</span>
+          <div role="radiogroup" aria-label="Order type" class="grid grid-cols-2 gap-sm">
+            <button type="button" role="radio" :aria-checked="form.kind === 'stock'" @click="form.kind = 'stock'"
+                    :class="form.kind === 'stock' ? 'bg-teal-container border-teal ring-2 ring-teal/30' : 'bg-surface-container-lowest border-outline-variant'"
+                    class="border rounded-xl p-md text-left flex flex-col gap-xs min-h-11">
+              <span class="font-title text-title-md">My stock order</span>
+              <span class="text-body-sm text-on-surface-variant">Adds PV and your cost</span>
+            </button>
+            <button type="button" role="radio" :aria-checked="form.kind === 'website'" @click="form.kind = 'website'"
+                    :class="form.kind === 'website' ? 'bg-sky-container border-sky ring-2 ring-sky/30' : 'bg-surface-container-lowest border-outline-variant'"
+                    class="border rounded-xl p-md text-left flex flex-col gap-xs min-h-11">
+              <span class="font-title text-title-md">Website order</span>
+              <span class="text-body-sm text-on-surface-variant">Adds PV and her history</span>
+            </button>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-md">
+          <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Order date</span>
+            <input x-model="form.ordered_on" type="date" :max="p.today" required class="field"></label>
+          <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Order number</span>
+            <input x-model="form.senegence_no" type="text" placeholder="Optional" class="field font-mono"></label>
+        </div>
+        <p x-show="!p.parsed.ordered_on" class="text-body-sm text-on-surface-variant -mt-sm">We didn't spot a date in the paste, so it starts as today. Change it if the order was another day.</p>
+      </div>
+
+      <!-- Website order: who it's for -->
+      <div x-show="form.kind === 'website'" class="bg-sky-container/65 border border-sky/25 rounded-xl p-xl flex flex-col gap-md">
+        <h2 class="font-headline text-headline-md">Who ordered?</h2>
+        <p class="text-body-sm text-on-surface-variant -mt-xs">She'll get follow-ups like any order. Website orders aren't counted in your sales or her 30% Club, since SeneGence took the payment.</p>
+        <template x-for="c in p.customers" :key="c.id">
+          <button type="button" role="radio" :aria-checked="form.customer_id === c.id" @click="pickCustomer(c)"
+                  :class="form.customer_id === c.id ? 'border-primary ring-2 ring-primary/30 bg-surface-container-lowest' : 'border-outline-variant bg-surface-container-lowest/70'"
+                  class="border rounded-xl p-md flex items-center gap-md text-left">
+            <span class="w-9 h-9 rounded-full bg-sky-container text-on-sky-container border border-outline-variant flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(c))"></span>
+            <span class="flex-1 min-w-0"><span class="block font-title text-title-md truncate" x-text="fullName(c)"></span>
+              <span class="block text-body-sm text-on-surface-variant truncate" x-text="c.email || 'Already in your customers'"></span></span>
+            <span x-show="form.customer_id === c.id" class="material-symbols-outlined icon-filled text-primary" aria-hidden="true">check_circle</span>
+          </button>
+        </template>
+        <label class="relative flex items-center">
+          <span class="sr-only">Search customers</span>
+          <span class="material-symbols-outlined text-[18px] text-on-surface-variant absolute left-4 pointer-events-none" aria-hidden="true">search</span>
+          <input type="search" x-model="customerQ" @input.debounce.250ms="searchCustomers()" placeholder="Search your customers..." class="field pl-11">
+        </label>
+        <template x-for="c in customerResults" :key="c.id">
+          <button type="button" @click="pickCustomer(c)" :class="form.customer_id === c.id ? 'border-primary ring-2 ring-primary/30' : 'border-outline-variant'"
+                  class="bg-surface-container-lowest border rounded-xl px-md py-sm flex items-center justify-between gap-md text-left min-h-11">
+            <span class="font-title text-title-md truncate" x-text="fullName(c)"></span>
+            <span x-show="form.customer_id === c.id" class="material-symbols-outlined icon-filled text-primary" aria-hidden="true">check_circle</span>
+          </button>
+        </template>
+        <button type="button" @click="form.customer_id = null; customerResults = []" :aria-pressed="!form.customer_id"
+                :class="!form.customer_id ? 'border-primary ring-2 ring-primary/30' : 'border-outline-variant'"
+                class="bg-surface-container-lowest border rounded-xl p-md flex flex-col gap-md text-left">
+          <span class="font-title text-title-md inline-flex items-center gap-xs"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">person_add</span>Add her as a new customer</span>
+        </button>
+        <div x-show="!form.customer_id" class="grid sm:grid-cols-2 gap-md">
+          <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Her name</span>
+            <input x-model="form.new_name" type="text" placeholder="Claire Miller" class="field"></label>
+          <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Email</span>
+            <input x-model="form.new_email" type="email" placeholder="Optional" class="field"></label>
+        </div>
+      </div>
+
+      <!-- Items -->
+      <div class="flex flex-col gap-sm">
+        <div class="flex items-end justify-between gap-md">
+          <h2 class="font-headline text-headline-md" x-text="lines.length === 1 ? '1 item' : lines.length + ' items'"></h2>
+          <span x-show="toLink() > 0" class="font-label text-label-md bg-amber-container text-on-amber-container rounded-full px-md py-xs" x-text="toLink() + ' to link'"></span>
+        </div>
+        <p x-show="toLink() > 0" class="text-body-sm text-on-surface-variant">Link each new item to a product you already have, or add it to your catalog. Next time it matches by itself.</p>
+        <template x-for="(l, i) in lines" :key="i">
+          <article :class="l.is_sample ? 'bg-surface-container-low border-outline-variant' : tint(i).card" class="border rounded-xl p-lg flex flex-col gap-sm">
+            <div class="flex items-start justify-between gap-md">
+              <div class="min-w-0">
+                <p class="font-title text-title-md text-pretty"><span class="tabular-nums" x-text="l.quantity + ' × '"></span><span x-text="l.description"></span></p>
+                <p class="text-body-sm text-on-surface-variant"><span class="font-mono text-[13px]" x-text="l.item_id"></span><span x-show="!l.is_sample" x-text="' · ' + fmtPv(l.total_pv_x100) + ' PV'"></span></p>
+              </div>
+              <span class="font-title text-title-md tabular-nums shrink-0" x-text="l.is_sample ? 'Sample' : money(l.total_cost_cents)"></span>
+            </div>
+            <p x-show="l.check" class="text-body-sm text-on-amber-container bg-amber-container rounded-lg px-md py-xs" x-text="l.check"></p>
+            <template x-if="!l.is_sample">
+              <div class="flex flex-col gap-xs">
+                <template x-if="l.choice && l.choice !== 'new' && l.match && l.choice === l.match.id">
+                  <p class="text-body-sm inline-flex items-center gap-xs">
+                    <span class="material-symbols-outlined text-[18px] text-teal" aria-hidden="true">link</span>
+                    <span x-text="(l.match.how === 'similar' ? 'Looks like ' : 'Matched to ') + l.match.master_name"></span>
+                    <button type="button" @click="l.choice = ''" class="font-label text-label-md text-on-surface-variant underline underline-offset-2 ml-xs">Change</button>
+                  </p>
+                </template>
+                <label x-show="!(l.choice && l.choice !== 'new' && l.match && l.choice === l.match.id)" class="flex flex-col gap-xs">
+                  <span class="font-label text-label-md">Link to product</span>
+                  <select x-model="l.choice" class="field">
+                    <option value="">Choose a product...</option>
+                    <option value="new">+ Add it to my catalog as new</option>
+                    <template x-for="pr in products" :key="pr.id"><option :value="pr.id" x-text="pr.master_name" :selected="l.choice === pr.id"></option></template>
+                  </select>
+                </label>
+              </div>
+            </template>
+          </article>
+        </template>
+      </div>
+
+      <!-- Totals -->
+      <div class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-md">
+        <div class="flex items-baseline justify-between gap-md">
+          <span class="font-title text-title-lg">Total PV</span>
+          <span class="font-display text-headline-lg tabular-nums" x-text="fmtPv(totalPv())"></span>
+        </div>
+        <div class="flex items-baseline justify-between gap-md text-body-md">
+          <span class="text-on-surface-variant">Retail value</span>
+          <span class="tabular-nums" x-text="money(retail())"></span>
+        </div>
+        <template x-if="form.kind === 'stock'">
+          <div class="flex flex-col gap-md border-t border-outline-variant pt-md">
+            <div class="grid grid-cols-3 gap-md">
+              <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Discount</span>
+                <span class="relative flex items-center"><input x-model.number="form.discount_pct" type="number" min="0" max="90" inputmode="numeric" class="field pr-8"><span class="absolute right-4 text-on-surface-variant" aria-hidden="true">%</span></span></label>
+              <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Shipping</span>
+                <input x-model="form.shipping" type="text" inputmode="decimal" placeholder="0.00" class="field"></label>
+              <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Tax</span>
+                <input x-model="form.tax" type="text" inputmode="decimal" placeholder="0.00" class="field"></label>
+            </div>
+            <div class="flex items-baseline justify-between gap-md text-body-md">
+              <span class="text-on-surface-variant">Products after discount</span>
+              <span class="tabular-nums" x-text="money(productCost())"></span>
+            </div>
+            <div class="flex items-baseline justify-between gap-md">
+              <span class="font-title text-title-md">You paid</span>
+              <span class="font-title text-title-lg tabular-nums" x-text="money(paid())"></span>
+            </div>
+            <p x-show="p.parsed.order_total_cents && Math.abs(p.parsed.order_total_cents - paid()) > 100" class="text-body-sm text-on-surface-variant"
+               x-text="'The invoice total says ' + money(p.parsed.order_total_cents || 0) + '. If that\'s different, check the discount, shipping and tax above.'"></p>
+          </div>
+        </template>
+        <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Note</span>
+          <input x-model="form.note" type="text" placeholder="Optional, like December front load" class="field"></label>
+      </div>
+
+      <p x-show="formError" x-text="formError" class="bg-pink-container text-on-pink-container rounded-xl p-md text-body-sm" role="alert"></p>
+      <div class="flex flex-wrap gap-sm justify-end">
+        <button type="button" @click="startPaste()" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md">Start over</button>
+        <button type="button" @click="save()" :disabled="busy || (p.duplicate && !!form.senegence_no)"
+                class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 font-label text-label-md disabled:opacity-50"
+                x-text="busy ? 'Saving...' : (p.duplicate && !form.senegence_no ? 'Save anyway' : 'Save order')"></button>
+      </div>
+    </section>
+  </template>
+
+  <!-- List -->
+  <template x-if="mode === 'list'">
+    <section class="flex flex-col gap-lg">
+      <div x-show="loaded" class="bg-teal-container/65 border border-teal/25 rounded-xl p-xl flex items-center justify-between gap-md">
+        <div class="flex flex-col gap-xs">
+          <span class="font-label text-label-md text-on-surface-variant" x-text="thisMonth.month ? fmtMonthLong(thisMonth.month) : ''"></span>
+          <span class="font-title text-title-lg" x-text="thisMonth.orders === 1 ? 'From 1 SeneGence order' : 'From ' + thisMonth.orders + ' SeneGence orders'"></span>
+        </div>
+        <span class="font-display text-headline-lg tabular-nums" x-text="fmtPv(thisMonth.pv_x100) + ' PV'"></span>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-md items-start">
+        <template x-for="(o, i) in orders" :key="o.id">
+          <button type="button" @click="open(o)" :class="tint(i).card" class="border rounded-xl p-lg flex flex-col gap-sm text-left hover:opacity-90">
+            <div class="flex items-start justify-between gap-md w-full">
+              <div class="min-w-0">
+                <p class="font-title text-title-md" x-text="o.kind === 'website' ? 'Website order' + (o.first_name ? ' · ' + shortName(o) : '') : 'My stock order'"></p>
+                <p class="text-body-sm text-on-surface-variant" x-text="fmtDate(o.ordered_on) + (o.senegence_no ? ' · #' + o.senegence_no : '') + ' · ' + o.lines + (o.lines === 1 ? ' item' : ' items')"></p>
+              </div>
+              <span class="font-title text-title-md tabular-nums shrink-0" x-text="fmtPv(o.total_pv_x100) + ' PV'"></span>
+            </div>
+            <div class="flex items-center justify-between gap-md w-full">
+              <span class="text-body-sm text-on-surface-variant tabular-nums" x-text="o.kind === 'stock' ? 'You paid ' + money(o.total_cost_cents + o.shipping_cents + o.tax_cents) : 'Retail ' + money(o.retail_cents)"></span>
+              <span x-show="o.unlinked" class="font-label text-label-md bg-amber-container text-on-amber-container rounded-full px-md py-xs" x-text="o.unlinked + ' to link'"></span>
+            </div>
+          </button>
+        </template>
+      </div>
+
+      <template x-if="loaded && !orders.length">
+        <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-sm items-start">
+          <h2 class="font-headline text-headline-md">Your SeneGence orders live here</h2>
+          <p class="text-body-md text-on-surface-variant">Paste your first invoice and SeneServe will add up the PV for you. No more typing every order into a spreadsheet.</p>
+          <button type="button" @click="startPaste()" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 font-label text-label-md mt-sm">Paste invoice</button>
+        </section>
+      </template>
+    </section>
+  </template>
+
+  <!-- One saved order -->
+  <div x-show="detail" x-cloak class="fixed inset-0 z-30 bg-primary/30 flex items-end lg:items-center justify-center" @keydown.escape.window="detail = null" @click.self="detail = null">
+    <div class="bg-surface-container-lowest w-full lg:max-w-[600px] max-h-[92vh] overflow-y-auto rounded-t-xl lg:rounded-xl p-xl flex flex-col gap-lg" role="dialog" aria-modal="true" aria-labelledby="sg-title">
+      <template x-if="detail">
+        <div class="flex flex-col gap-lg">
+          <div class="flex items-start justify-between gap-md">
+            <div>
+              <h2 id="sg-title" class="font-headline text-headline-md" x-text="detail.order.kind === 'website' ? 'Website order' : 'My stock order'"></h2>
+              <p class="text-body-sm text-on-surface-variant" x-text="fmtDate(detail.order.ordered_on, true) + (detail.order.senegence_no ? ' · #' + detail.order.senegence_no : '')"></p>
+            </div>
+            <button type="button" @click="detail = null" class="w-10 h-10 rounded-full hover:bg-surface-container flex items-center justify-center" aria-label="Close">
+              <span class="material-symbols-outlined" aria-hidden="true">close</span>
+            </button>
+          </div>
+          <a x-show="detail.order.customer_id" :href="'/customer?id=' + detail.order.customer_id" class="bg-sky-container/65 border border-sky/25 rounded-xl p-md flex items-center justify-between gap-md hover:opacity-90">
+            <span class="font-title text-title-md" x-text="detail.order.first_name ? fullName(detail.order) : ''"></span>
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_right</span>
+          </a>
+          <dl class="grid grid-cols-3 gap-md text-body-sm">
+            <div class="flex flex-col"><dt class="font-label text-label-md text-on-surface-variant">PV</dt><dd class="font-title text-title-md tabular-nums" x-text="fmtPv(detail.order.total_pv_x100)"></dd></div>
+            <div class="flex flex-col"><dt class="font-label text-label-md text-on-surface-variant">Retail</dt><dd class="font-title text-title-md tabular-nums" x-text="money(detail.order.retail_cents)"></dd></div>
+            <div x-show="detail.order.kind === 'stock'" class="flex flex-col"><dt class="font-label text-label-md text-on-surface-variant" x-text="'You paid (' + detail.order.discount_pct + '% off)'"></dt>
+              <dd class="font-title text-title-md tabular-nums" x-text="money(detail.order.total_cost_cents + detail.order.shipping_cents + detail.order.tax_cents)"></dd></div>
+          </dl>
+          <p x-show="detail.order.note" class="text-body-sm text-on-surface-variant" x-text="detail.order.note"></p>
+          <ul class="flex flex-col divide-y divide-outline-variant border-y border-outline-variant">
+            <template x-for="l in detail.lines" :key="l.id">
+              <li class="py-md flex flex-col gap-xs">
+                <div class="flex items-start justify-between gap-md">
+                  <p class="text-body-md text-pretty"><span class="tabular-nums" x-text="l.quantity + ' × '"></span><span x-text="l.description"></span></p>
+                  <span class="text-body-sm tabular-nums shrink-0" x-text="l.price_cents ? fmtPv(l.total_pv_x100) + ' PV' : 'Sample'"></span>
+                </div>
+                <p class="text-body-sm text-on-surface-variant"><span class="font-mono text-[13px]" x-text="l.item_id"></span><span x-show="l.master_name" x-text="' · ' + l.master_name"></span></p>
+                <div x-show="!l.product_id && l.price_cents > 0" class="flex gap-sm items-center">
+                  <select x-model="l.choice" class="field flex-1" :aria-label="'Link ' + l.description">
+                    <option value="">Link to product...</option>
+                    <option value="new">+ Add it to my catalog as new</option>
+                    <template x-for="pr in products" :key="pr.id"><option :value="pr.id" x-text="pr.master_name"></option></template>
+                  </select>
+                  <button type="button" @click="link(l)" :disabled="!l.choice || busy" class="bg-primary text-on-primary rounded-full px-lg py-sm min-h-11 font-label text-label-md disabled:opacity-50">Link</button>
+                </div>
+              </li>
+            </template>
+          </ul>
+          <div class="flex justify-between gap-sm">
+            <button type="button" @click="remove()" :disabled="busy"
+                    :class="confirmDelete ? 'bg-pink-container text-on-pink-container' : 'text-on-surface-variant hover:text-on-surface'"
+                    class="rounded-full px-lg py-sm min-h-11 font-label text-label-md" x-text="confirmDelete ? 'Tap again to delete' : 'Delete this order'"></button>
+            <button type="button" @click="detail = null" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 font-label text-label-md">Done</button>
+          </div>
+          <p x-show="detail.order.order_id" class="text-body-sm text-on-surface-variant -mt-sm">Deleting also removes her website order history and its follow-ups.</p>
+        </div>
+      </template>
+    </div>
+  </div>
+</main>
+<script>
+  function senegencePage() {
+    return {
+      mode: "list", loaded: false, error: "", busy: false, orders: [], thisMonth: { month: "", pv_x100: 0, orders: 0 },
+      products: [], pasteText: "", p: null, lines: [], form: {}, formError: "",
+      customerQ: "", customerResults: [], detail: null, confirmDelete: false,
+      async load() {
+        try {
+          const d = await api("/senegence/orders");
+          Object.assign(this, { orders: d.orders, thisMonth: d.thisMonth, error: "" });
+        } catch (e) { this.error = e.message; }
+        this.loaded = true;
+        if (query("paste") && !this.p) this.startPaste();
+      },
+      async loadProducts() {
+        if (this.products.length) return;
+        try { this.products = (await api("/products")).products; } catch (e) { this.error = e.message; }
+      },
+      startPaste() {
+        Object.assign(this, { mode: "paste", pasteText: "", p: null, error: "", formError: "" });
+        this.loadProducts();
+        this.$nextTick(() => this.$refs.paste && this.$refs.paste.focus());
+      },
+      async read() {
+        this.busy = true; this.error = "";
+        try {
+          const d = await api("/senegence/parse", { method: "POST", body: { text: this.pasteText } });
+          await this.loadProducts();
+          this.p = d;
+          this.lines = d.lines.map((l) => ({ ...l, choice: l.match ? l.match.id : "" }));
+          const cust = d.customers.length === 1 ? d.customers[0] : null;
+          this.form = {
+            kind: d.suggested.kind, ordered_on: d.parsed.ordered_on || d.today, senegence_no: d.parsed.senegence_no || "",
+            discount_pct: d.suggested.discount_pct, shipping: toDollars(d.parsed.shipping_cents || 0), tax: toDollars(d.parsed.tax_cents || 0),
+            note: "", customer_id: cust ? cust.id : null, new_name: cust ? "" : (d.parsed.name || ""), new_email: d.parsed.email || "",
+          };
+          this.customerQ = ""; this.customerResults = [];
+          this.mode = "preview";
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } catch (e) { this.error = e.message; }
+        this.busy = false;
+      },
+      pickCustomer(c) { this.form.customer_id = c.id; },
+      async searchCustomers() {
+        const q = this.customerQ.trim();
+        if (!q) { this.customerResults = []; return; }
+        try { this.customerResults = (await api(`/customers?q=${encodeURIComponent(q)}`)).customers.slice(0, 6); } catch (e) { this.formError = e.message; }
+      },
+      toLink() { return this.lines.filter((l) => !l.is_sample && !l.choice).length; },
+      totalPv() { return this.lines.reduce((t, l) => t + l.total_pv_x100, 0); },
+      retail() { return this.lines.reduce((t, l) => t + l.total_cost_cents, 0); },
+      productCost() { return Math.round((this.retail() * (100 - (Number(this.form.discount_pct) || 0))) / 100); },
+      paid() { return this.productCost() + toCents(this.form.shipping) + toCents(this.form.tax); },
+      async save() {
+        this.formError = "";
+        if (this.toLink() > 0) { this.formError = "Please link each item to a product, or choose Add it to my catalog as new."; return; }
+        if (this.form.kind === "website" && !this.form.customer_id && !this.form.new_name.trim()) {
+          this.formError = "Who placed this website order? Pick a customer or add her name."; return;
+        }
+        this.busy = true;
+        const f = this.form;
+        const body = {
+          kind: f.kind, ordered_on: f.ordered_on, senegence_no: f.senegence_no, note: f.note, raw_text: this.pasteText,
+          discount_pct: f.discount_pct, shipping_cents: toCents(f.shipping), tax_cents: toCents(f.tax),
+          customer_id: f.kind === "website" ? f.customer_id : null,
+          new_customer: f.kind === "website" && !f.customer_id ? { full_name: f.new_name, email: f.new_email } : null,
+          allow_duplicate: !!this.p.duplicate,
+          lines: this.lines.map((l) => ({
+            item_id: l.item_id, description: l.description, quantity: l.quantity, pv_x100: l.pv_x100, price_cents: l.price_cents,
+            total_pv_x100: l.total_pv_x100, total_cost_cents: l.total_cost_cents,
+            product_id: l.choice && l.choice !== "new" ? l.choice : null, add_to_catalog: l.choice === "new",
+          })),
+        };
+        try {
+          const r = await api("/senegence/orders", { method: "POST", body });
+          toast(`Saved. That's ${fmtPv(r.total_pv_x100)} PV added for ${fmtMonthLong(f.ordered_on)}.`);
+          Object.assign(this, { mode: "list", p: null, pasteText: "", products: [] });
+          await this.load();
+        } catch (e) { this.formError = e.message; }
+        this.busy = false;
+      },
+      async open(o) {
+        this.confirmDelete = false;
+        try {
+          const d = await api(`/senegence/orders/${o.id}`);
+          d.lines.forEach((l) => (l.choice = ""));
+          this.detail = d;
+          if (d.lines.some((l) => !l.product_id && l.price_cents > 0)) this.loadProducts();
+        } catch (e) { this.error = e.message; }
+      },
+      async link(l) {
+        this.busy = true;
+        try {
+          await api(`/senegence/lines/${l.id}/link`, { method: "POST", body: l.choice === "new" ? { add_to_catalog: true } : { product_id: l.choice } });
+          toast("Linked. Next time this item matches by itself.");
+          this.products = [];
+          await this.open(this.detail.order);
+          await this.load();
+        } catch (e) { this.error = e.message; }
+        this.busy = false;
+      },
+      async remove() {
+        if (!this.confirmDelete) { this.confirmDelete = true; return; }
+        this.busy = true;
+        try {
+          await api(`/senegence/orders/${this.detail.order.id}`, { method: "DELETE" });
+          this.detail = null;
+          toast("Order deleted.");
+          await this.load();
+        } catch (e) { this.error = e.message; }
+        this.busy = false;
+      },
+    };
+  }
+</script>

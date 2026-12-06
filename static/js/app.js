@@ -45,6 +45,9 @@ window.greeting = () => {
 window.money = (cents) =>
   (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: cents % 100 ? 2 : 0 });
 
+/** PV kept in hundredths: 2750 -> "27.5", 300000 -> "3,000". */
+window.fmtPv = (x100) => ((x100 || 0) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
+
 document.addEventListener("alpine:init", () => {
   Alpine.store("toast", { text: "", timer: null });
   Alpine.store("me", {
