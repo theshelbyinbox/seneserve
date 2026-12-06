@@ -52,6 +52,10 @@
   --color-on-warning-container: #5C400D;
   --color-error: #B84A39;
   --color-on-error: #FFFFFF;
+  /* The desktop menu, and the dim layer behind pop-up cards. Their own tokens so dark mode can move them separately. */
+  --color-sidebar: #1E3D42;
+  --color-on-sidebar: #FFFFFF;
+  --color-scrim: #1E3D42;
 
   --radius-sm: 8px;
   --radius-lg: 12px;
@@ -118,6 +122,70 @@
   --ease-progress-fill: cubic-bezier(0.2, 0, 0, 1);
 }
 
+/* Dark mode: a class on <html>, set before the page paints (see layout.html). */
+@custom-variant dark (&:where(.dark, .dark *));
+/* The desktop menu folded down to a slim strip of icons. */
+@custom-variant rail (&:where(.sidebar-closed, .sidebar-closed *));
+
+:root { --sidebar-w: 256px; color-scheme: light; }
+:root.sidebar-closed { --sidebar-w: 72px; }
+
+/* Evening Botanical: the same palette moved into a deep forest night. Warm cream text, soft pastel accents.
+   Screen only, so a printed tax summary always comes out light. */
+@media screen {
+:root.dark {
+  color-scheme: dark;
+  --color-primary: #A8CFC0;
+  --color-on-primary: #10282B;
+  --color-primary-container: #24403B;
+  --color-on-primary-container: #CFE6DA;
+  --color-secondary: #7DBA98;
+  --color-on-secondary: #0F1F17;
+  --color-secondary-container: #24403B;
+  --color-on-secondary-container: #CFE6DA;
+  --color-tertiary: #7DBA98;
+  --color-on-tertiary: #0F1F17;
+  --color-tertiary-container: #24403B;
+  --color-on-tertiary-container: #CFE6DA;
+  --color-pink: #E59A7E;
+  --color-on-pink: #3A1609;
+  --color-pink-container: #4A2B21;
+  --color-on-pink-container: #F5D3C4;
+  --color-sky: #BBAAD9;
+  --color-on-sky: #241A36;
+  --color-sky-container: #372E48;
+  --color-on-sky-container: #E4DCF0;
+  --color-teal: #82C4A2;
+  --color-on-teal: #0F241A;
+  --color-teal-container: #23403A;
+  --color-on-teal-container: #CFE6DA;
+  --color-amber: #E2B661;
+  --color-on-amber: #2A1D05;
+  --color-amber-container: #463717;
+  --color-on-amber-container: #F5E1B4;
+  --color-background: #131D1E;
+  --color-on-background: #ECE6DA;
+  --color-surface: #131D1E;
+  --color-surface-container-lowest: #1A2627;
+  --color-surface-container-low: #1C2829;
+  --color-surface-container: #243233;
+  --color-surface-container-high: #2D3D3E;
+  --color-on-surface: #ECE6DA;
+  --color-on-surface-variant: #AAB5B2;
+  --color-outline: #84918E;
+  --color-outline-variant: #304041;
+  --color-warning: #E2B661;
+  --color-on-warning: #2A1D05;
+  --color-warning-container: #463717;
+  --color-on-warning-container: #F5E1B4;
+  --color-error: #EE8C7B;
+  --color-on-error: #3A0F08;
+  --color-sidebar: #0D1617;
+  --color-on-sidebar: #ECE6DA;
+  --color-scrim: #000000;
+}
+}
+
 @layer base {
   button, a { transition-duration: 120ms; transition-timing-function: ease-out; }
   [x-cloak] { display: none !important; }
@@ -147,6 +215,6 @@
 @media print {
   aside, nav, .no-print { display: none !important; }
   body { background: #fff; }
-  .lg\:pl-64 { padding-left: 0 !important; }
+  .lg\:pl-\[var\(--sidebar-w\)\] { padding-left: 0 !important; }
   .pb-28 { padding-bottom: 0 !important; }
 }

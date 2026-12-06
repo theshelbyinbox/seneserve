@@ -1,7 +1,7 @@
 <!--meta {"title": "Settings", "nav": "settings"} -->
 <main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl pb-[96px] lg:pb-3xl" x-data="settingsPage()" x-init="load()">
   <header class="flex flex-col gap-xs pb-lg border-b border-outline-variant">
-    <span class="font-label text-label-md text-primary">More · Settings</span>
+    <span class="font-label text-label-md text-primary">Settings</span>
     <h1 class="font-display text-display-lg-mobile lg:text-display-lg">Settings</h1>
   </header>
 
@@ -57,6 +57,22 @@
             <span class="flex flex-col"><span class="font-label text-label-md">Win-back after</span><span class="text-body-sm text-on-surface-variant">Days without an order</span></span>
             <input x-model.number="f.rules.win_back_days" type="number" min="14" inputmode="numeric" class="field w-24">
           </label>
+        </section>
+
+        <section class="bg-surface-container-low border border-outline-variant rounded-xl p-lg flex flex-col gap-md">
+          <div class="flex items-center gap-md">
+            <span class="w-9 h-9 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-[18px]" aria-hidden="true" x-text="$store.ui.dark ? 'dark_mode' : 'light_mode'">light_mode</span></span>
+            <span class="flex flex-col"><span class="font-title text-title-md" id="look-label-settings">Light or dark</span><span class="text-body-sm text-on-surface-variant">Saved on this device. Match my device follows your phone or computer.</span></span>
+          </div>
+          <div role="radiogroup" aria-labelledby="look-label-settings" class="grid grid-cols-3 gap-xs bg-surface-container rounded-full p-xs">
+            <template x-for="o in [['light', 'Light', 'light_mode'], ['dark', 'Dark', 'dark_mode'], ['system', 'Match my device', 'contrast']]" :key="o[0]">
+              <button type="button" role="radio" :aria-checked="($store.ui.theme === o[0]).toString()" @click="$store.ui.setTheme(o[0])"
+                      :class="$store.ui.theme === o[0] ? 'bg-primary text-on-primary' : 'text-on-surface-variant hover:text-on-surface'"
+                      class="rounded-full px-sm py-sm min-h-11 font-label text-label-md inline-flex items-center justify-center gap-xs text-center">
+                <span class="material-symbols-outlined text-[16px] hidden sm:inline-block" aria-hidden="true" x-text="o[2]"></span><span x-text="o[1]"></span>
+              </button>
+            </template>
+          </div>
         </section>
 
         <section class="bg-pink-container/65 border border-pink/25 rounded-xl p-xl flex flex-col gap-md">

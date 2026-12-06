@@ -5,6 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{{title}} · SeneServe</title>
   <meta name="theme-color" content="#1E3D42">
+  <script>
+    // Before anything paints: her saved look (or her device's), and whether the desktop menu is folded away.
+    (function () {
+      var r = document.documentElement, t = null, s = null;
+      try { t = localStorage.getItem("seneserve-theme"); s = localStorage.getItem("seneserve-sidebar"); } catch (e) {}
+      var dark = t === "dark" || (t !== "light" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+      if (dark) r.classList.add("dark");
+      if (s === "closed") r.classList.add("sidebar-closed");
+    })();
+  </script>
   <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
   <link rel="icon" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">

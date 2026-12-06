@@ -69,6 +69,7 @@ window.pvWords = (c) => {
 
 document.addEventListener("alpine:init", () => {
   Alpine.store("toast", { text: "", timer: null });
+  Alpine.store("ui", uiStore());
   Alpine.store("me", {
     loaded: false,
     error: "",
@@ -93,6 +94,50 @@ document.addEventListener("alpine:init", () => {
     },
   });
 });
+
+/**
+ * Light or dark, and the desktop menu open or folded. Both are remembered on this device only.
+ * theme: "light", "dark", or "system" (follow the device until she picks one).
+ */
+function uiStore() {
+  const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
+  const media = window.matchMedia ? matchMedia("(prefers-color-scheme: dark)") : null;
+  const saved = read("seneserve-theme");
+  return {
+    theme: saved === "light" || saved === "dark" ? saved : "system",
+    deviceDark: !!(media && media.matches),
+    sidebarClosed: read("seneserve-sidebar") === "closed",
+    get dark() { return this.theme === "dark" || (this.theme === "system" && this.deviceDark); },
+    init() {
+      if (media) media.addEventListener("change", (e) => { this.deviceDark = e.matches; this.apply(); });
+      // Another SeneServe tab changed it: follow along.
+      window.addEventListener("storage", (e) => {
+        if (e.key === "seneserve-theme") { this.theme = e.newValue === "light" || e.newValue === "dark" ? e.newValue : "system"; this.apply(); }
+        if (e.key === "seneserve-sidebar") { this.sidebarClosed = e.newValue === "closed"; this.apply(); }
+      });
+      this.apply();
+    },
+    apply() {
+      const r = document.documentElement;
+      r.classList.toggle("dark", this.dark);
+      r.classList.toggle("sidebar-closed", this.sidebarClosed);
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute("content", this.dark ? "#0D1617" : "#1E3D42");
+    },
+    setTheme(t) {
+      this.theme = t;
+      write("seneserve-theme", t === "system" ? null : t);
+      this.apply();
+    },
+    toggleTheme() { this.setTheme(this.dark ? "light" : "dark"); },
+    toggleSidebar() {
+      this.sidebarClosed = !this.sidebarClosed;
+      write("seneserve-sidebar", this.sidebarClosed ? "closed" : null);
+      this.apply();
+    },
+  };
+}
 
 // Soft pastel tints, picked steadily from a name so each person keeps her colour.
 const TINTS = [

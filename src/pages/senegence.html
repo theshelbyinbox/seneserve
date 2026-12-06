@@ -1,7 +1,7 @@
 <!--meta {"title": "SeneGence Orders", "nav": "senegence"} -->
 <main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl" x-data="senegencePage()" x-init="load()">
   <header class="flex flex-col gap-xs pb-lg border-b border-outline-variant">
-    <span class="font-label text-label-md text-primary">More · SeneGence Orders</span>
+    <span class="font-label text-label-md text-primary">SeneGence · Orders</span>
     <div class="flex items-end justify-between gap-md">
       <h1 class="font-display text-display-lg-mobile lg:text-display-lg">SeneGence orders</h1>
       <button x-show="mode === 'list'" type="button" @click="startPaste()" class="bg-primary text-on-primary rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs shrink-0 hover:opacity-90">
@@ -228,7 +228,7 @@
   </template>
 
   <!-- One saved order -->
-  <div x-show="detail" x-cloak class="fixed inset-0 z-30 bg-primary/30 flex items-end lg:items-center justify-center" @keydown.escape.window="detail = null" @click.self="detail = null">
+  <div x-show="detail" x-cloak class="fixed inset-0 z-30 bg-scrim/30 dark:bg-scrim/60 flex items-end lg:items-center justify-center" @keydown.escape.window="detail = null" @click.self="detail = null">
     <div class="bg-surface-container-lowest w-full lg:max-w-[600px] max-h-[92vh] overflow-y-auto rounded-t-xl lg:rounded-xl p-xl flex flex-col gap-lg" role="dialog" aria-modal="true" aria-labelledby="sg-title">
       <template x-if="detail">
         <div class="flex flex-col gap-lg">
