@@ -5,6 +5,7 @@ import { newId } from "./db";
 import { addDays } from "./dates";
 import { loadSettings } from "./settings";
 import { loadTemplates, fill } from "./messages";
+import { logCheckIn } from "./power-hour";
 
 const text = (v: unknown, max = 1000) => {
   if (typeof v !== "string") return null;
@@ -72,7 +73,15 @@ async function updateFollowUp(ctx: Ctx, sql: string, ...params: unknown[]) {
 // POST /api/follow-ups/:id/done  { note? }
 route("POST", "/api/follow-ups/:id/done", async (ctx) => {
   const { note } = await readJson<{ note?: string }>(ctx.request);
-  return updateFollowUp(ctx, "status = 'done', done_at = datetime('now'), note = COALESCE(?3, note)", text(note));
+  const s = await loadSettings(ctx);
+  const res = await updateFollowUp(ctx, "status = 'done', done_at = datetime('now'), note = COALESCE(?3, note)", text(note));
+  // Every check-in is logged, so "follow-ups brought in" can count the orders that come after.
+  await ctx.db.run(
+    `INSERT INTO check_ins (distributor_id, id, customer_id, follow_up_id, outcome, note, checked_on)
+     SELECT ?1, ?3, customer_id, id, 'messaged', ?4, ?5 FROM follow_ups WHERE distributor_id = ?1 AND id = ?2`,
+    ctx.params.id, newId(), text(note), s.today,
+  );
+  return res;
 });
 // POST /api/follow-ups/:id/snooze  { days }
 route("POST", "/api/follow-ups/:id/snooze", async (ctx) => {
@@ -123,10 +132,14 @@ route("POST", "/api/win-back/:id/done", async (ctx) => {
   const c = await ctx.db.first("SELECT id FROM customers WHERE distributor_id = ?1 AND id = ?2", ctx.params.id);
   if (!c) throw new HttpError(404, "We couldn't find that customer.");
   const s = await loadSettings(ctx);
-  await ctx.db.run(
-    `INSERT INTO follow_ups (distributor_id, id, customer_id, kind, due_on, status, done_at) VALUES (?1, ?2, ?3, 'win_back', ?4, ?5, datetime('now'))`,
-    newId(), ctx.params.id, s.today, skip ? "skipped" : "done",
-  );
+  const fid = newId();
+  await ctx.db.batch([
+    ctx.db.prepare(
+      `INSERT INTO follow_ups (distributor_id, id, customer_id, kind, due_on, status, done_at) VALUES (?1, ?2, ?3, 'win_back', ?4, ?5, datetime('now'))`,
+      fid, ctx.params.id, s.today, skip ? "skipped" : "done",
+    ),
+    logCheckIn(ctx, ctx.params.id, fid, skip ? "skipped" : "messaged", s.today),
+  ]);
   return json({ ok: true });
 });
 

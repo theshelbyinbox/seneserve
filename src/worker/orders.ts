@@ -31,7 +31,7 @@ const stepIndex = (key: unknown) => STEPS.findIndex((s) => s.key === key);
 // GET /api/order-setup  everything New Order needs in one trip
 route("GET", "/api/order-setup", async (ctx) => {
   const s = await loadSettings(ctx);
-  const [products, tiers, promos] = await Promise.all([
+  const [products, tiers, promos, sampleNames] = await Promise.all([
     ctx.db.all(
       `SELECT id, master_name, category, line, shade, price_cents, counts_toward_club, is_mini
          FROM products WHERE distributor_id = ?1 AND active = 1 ORDER BY lower(master_name) LIMIT 1000`,
@@ -41,13 +41,18 @@ route("GET", "/api/order-setup", async (ctx) => {
       `SELECT promo FROM orders WHERE distributor_id = ?1 AND promo IS NOT NULL
         GROUP BY promo ORDER BY MAX(sold_on) DESC LIMIT 12`,
     ),
+    // Samples she hands out most, so the picker can offer them in one tap.
+    ctx.db.all<{ name: string; product_id: string | null }>(
+      `SELECT name, MAX(product_id) AS product_id FROM samples WHERE distributor_id = ?1
+        GROUP BY lower(name) ORDER BY COUNT(*) DESC, MAX(given_on) DESC LIMIT 16`,
+    ),
   ]);
   return json({
     today: s.today,
     followUpDays: [s.follow_up_1_days, s.follow_up_2_days, s.follow_up_3_days],
     club: { needed: s.club_items_needed, pct: s.club_discount_pct, maxItemDiscountPct: s.club_max_item_discount_pct,
             miniUnderCents: s.club_mini_under_cents, months: s.club_months },
-    products, tiers, categories: CATEGORIES, promos: promos.map((p) => p.promo),
+    products, tiers, categories: CATEGORIES, promos: promos.map((p) => p.promo), sampleNames,
   });
 });
 
@@ -144,6 +149,7 @@ export interface OrderIn {
   payment?: string;
   mark_invoiced?: boolean;
   notes?: string;
+  samples?: { name?: string; product_id?: string | null }[];
 }
 export interface SaveOptions {
   /** app | square | csv | sheet_import */
@@ -302,6 +308,24 @@ export async function saveOrder(ctx: Ctx, s: Settings, body: OrderIn, opts: Save
     st.push(ctx.db.prepare(
       "INSERT INTO gift_awards (distributor_id, id, order_id, customer_id, tier_cents, gift, cost_cents) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
       newId(), orderId, customer.id, tier.min_cents, tier.gift, tier.cost_cents,
+    ));
+  }
+
+  // Samples tucked into the order, so Power Hour can ask how she liked them.
+  const sampleList = (body.samples ?? []).slice(0, 20)
+    .map((x) => ({ name: typeof x.name === "string" ? x.name.trim().slice(0, 120) : "", product_id: typeof x.product_id === "string" ? x.product_id : null }))
+    .filter((x) => x.name);
+  if (sampleList.some((x) => x.product_id)) {
+    const known = new Set((await ctx.db.all<{ id: string }>(
+      `SELECT id FROM products WHERE distributor_id = ?1 AND id IN (${sampleList.map((_, i) => `?${i + 2}`).join(",")})`,
+      ...sampleList.map((x) => x.product_id ?? ""),
+    )).map((r) => r.id));
+    for (const x of sampleList) if (x.product_id && !known.has(x.product_id)) x.product_id = null;
+  }
+  for (const x of sampleList) {
+    st.push(ctx.db.prepare(
+      "INSERT INTO samples (distributor_id, id, customer_id, product_id, name, given_on, order_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+      newId(), customer.id, x.product_id, x.name, soldOn, orderId,
     ));
   }
 

@@ -1,0 +1,150 @@
+<!--meta {"title": "Power Hour", "nav": "follow-ups"} -->
+<main class="px-lg py-xl lg:p-3xl max-w-[768px] w-full flex flex-col gap-xl" x-data="powerHour()" x-init="load()">
+  <header class="flex flex-col gap-xs pb-lg border-b border-outline-variant">
+    <a href="/follow-ups" class="font-label text-label-md text-primary inline-flex items-center gap-xs"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_back</span>Follow-Ups</a>
+    <h1 class="font-display text-display-lg-mobile lg:text-display-lg" x-text="d && d.is_tuesday ? 'Tuesday Power Hour' : 'Power Hour'">Power Hour</h1>
+    <p class="text-body-md text-on-surface-variant text-pretty">One customer at a time. Write your note, send it yourself, then tap what happened.</p>
+  </header>
+
+  <template x-if="error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" role="alert" x-text="error"></p></template>
+
+  <template x-if="d">
+    <div class="flex flex-col gap-xl">
+      <!-- Results -->
+      <section class="grid grid-cols-2 gap-sm">
+        <div class="bg-teal-container text-on-teal-container rounded-xl p-lg flex flex-col gap-xs">
+          <span class="font-label text-label-md">Follow-ups brought in</span>
+          <span class="font-headline text-headline-md tabular-nums" x-text="money(d.brought_in.cents)"></span>
+          <span class="text-body-sm" x-text="'this month, from ' + d.brought_in.orders + (d.brought_in.orders === 1 ? ' order' : ' orders')"></span>
+        </div>
+        <div class="bg-surface-container-low border border-outline-variant rounded-xl p-lg flex flex-col gap-xs">
+          <span class="font-label text-label-md text-on-surface-variant">Today</span>
+          <span class="font-headline text-headline-md tabular-nums" x-text="(d.today_counts.messaged + d.today_counts.bought) + ' reached'"></span>
+          <span class="text-body-sm text-on-surface-variant" x-text="d.today_counts.bought + ' bought · ' + d.today_counts.skipped + ' skipped'"></span>
+        </div>
+      </section>
+
+      <!-- All caught up -->
+      <template x-if="!current()">
+        <section class="bg-surface-container-low border border-outline-variant rounded-xl p-2xl flex flex-col items-center gap-md text-center">
+          <span class="material-symbols-outlined icon-filled text-[40px] text-teal" aria-hidden="true">spa</span>
+          <h2 class="font-headline text-headline-md">You're all caught up</h2>
+          <p class="text-body-md text-on-surface-variant text-pretty" x-text="doneCount ? 'You checked in with ' + doneCount + (doneCount === 1 ? ' customer' : ' customers') + ' this hour. Lovely work.' : 'Nobody is waiting on a check-in right now.'"></p>
+          <a href="/follow-ups" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 inline-flex items-center font-label text-label-md">Back to Follow-Ups</a>
+        </section>
+      </template>
+
+      <!-- One customer -->
+      <template x-if="current()">
+        <section class="flex flex-col gap-lg" aria-live="polite">
+          <div class="flex items-center justify-between gap-md">
+            <span class="font-label text-label-md text-on-surface-variant" x-text="(i + 1) + ' of ' + d.queue.length + (d.more ? '+' : '')"></span>
+            <div class="flex-1 h-1.5 rounded-full bg-surface-container-high overflow-hidden"><div class="h-full bg-primary rounded-full transition-all" :style="'width:' + Math.round((i / d.queue.length) * 100) + '%'"></div></div>
+          </div>
+
+          <div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-xl flex flex-col gap-lg">
+            <div class="flex items-center gap-md">
+              <span class="w-12 h-12 rounded-full flex items-center justify-center font-title text-title-md shrink-0" :class="tint(current().customer_id).avatar" x-text="initials(fullName(current()))"></span>
+              <div class="flex flex-col min-w-0">
+                <a :href="'/customer?id=' + current().customer_id" class="font-headline text-headline-md truncate hover:underline" x-text="fullName(current())"></a>
+                <span class="text-body-sm text-on-surface-variant" x-text="current().last_check_in ? 'Last check-in ' + fmtDate(current().last_check_in.checked_on, true) + ' (' + current().last_check_in.outcome + ')' : 'No check-ins logged yet'"></span>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-xs">
+              <template x-for="r in current().reasons" :key="r"><span class="bg-sky-container text-on-sky-container rounded-full px-md py-xs text-body-sm" x-text="r"></span></template>
+            </div>
+
+            <!-- What helps write the note -->
+            <dl class="grid grid-cols-1 sm:grid-cols-2 gap-lg text-body-sm">
+              <div class="flex flex-col gap-xs">
+                <dt class="font-label text-label-md">What she bought</dt>
+                <dd x-show="!current().bought.length" class="text-on-surface-variant">No orders on file yet.</dd>
+                <template x-for="(b, k) in current().bought" :key="k">
+                  <dd class="flex justify-between gap-sm"><span x-text="(b.quantity > 1 ? b.quantity + ' × ' : '') + b.name"></span><span class="text-on-surface-variant shrink-0" x-text="fmtDate(b.sold_on)"></span></dd>
+                </template>
+              </div>
+              <div class="flex flex-col gap-xs">
+                <dt class="font-label text-label-md">Samples</dt>
+                <dd x-show="!current().samples.length" class="text-on-surface-variant">No samples given yet.</dd>
+                <template x-for="(x, k) in current().samples" :key="k">
+                  <dd class="flex justify-between gap-sm"><span x-text="x.name"></span><span class="text-on-surface-variant shrink-0" x-text="fmtDate(x.given_on)"></span></dd>
+                </template>
+              </div>
+              <div class="flex flex-col gap-xs">
+                <dt class="font-label text-label-md">Refill dates</dt>
+                <dd x-show="!current().refills.length" class="text-on-surface-variant">None coming up.</dd>
+                <template x-for="(r, k) in current().refills" :key="k">
+                  <dd class="flex justify-between gap-sm"><span x-text="r.product || 'Refill'"></span><span class="text-on-surface-variant shrink-0" x-text="fmtDate(r.due_on)"></span></dd>
+                </template>
+              </div>
+              <div class="flex flex-col gap-xs">
+                <dt class="font-label text-label-md">Notes</dt>
+                <dd x-show="!current().notes && !current().favorites && !current().skin_type" class="text-on-surface-variant">Nothing noted yet.</dd>
+                <dd x-show="current().favorites" x-text="'Loves: ' + current().favorites"></dd>
+                <dd x-show="current().skin_type" x-text="'Skin: ' + current().skin_type"></dd>
+                <dd x-show="current().notes" class="text-pretty" x-text="current().notes"></dd>
+              </div>
+            </dl>
+
+            <!-- The note -->
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Your note</span>
+              <textarea x-model="message" rows="4" class="field"></textarea></label>
+            <div class="flex items-center gap-md flex-wrap">
+              <button type="button" @click="copyText(message)" class="bg-surface-container-low border border-outline-variant rounded-full px-lg py-xs min-h-10 font-label text-label-md hover:border-primary inline-flex items-center gap-xs"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">content_copy</span>Copy</button>
+              <a x-show="current().phone" :href="smsLink(current().phone, message)" class="font-label text-label-md text-primary underline underline-offset-4">Text it</a>
+              <a x-show="messengerHref(current().messenger_url)" :href="messengerHref(current().messenger_url)" target="_blank" rel="noopener" class="font-label text-label-md text-primary underline underline-offset-4">Messenger</a>
+            </div>
+            <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Note for her card (optional)</span>
+              <input x-model="note" type="text" placeholder="Loved the sample, wants Moca Java next" class="field"></label>
+          </div>
+
+          <!-- What happened -->
+          <template x-if="!boughtFor">
+            <div class="grid grid-cols-3 gap-sm">
+              <button type="button" @click="check('skipped')" :disabled="busy" class="rounded-full border border-outline-variant bg-surface-container-lowest min-h-12 font-label text-label-md">Skip</button>
+              <button type="button" @click="check('messaged')" :disabled="busy" class="rounded-full bg-primary text-on-primary min-h-12 font-label text-label-md">Messaged</button>
+              <button type="button" @click="check('bought')" :disabled="busy" class="rounded-full bg-teal text-on-teal min-h-12 font-label text-label-md">Bought</button>
+            </div>
+          </template>
+          <template x-if="boughtFor">
+            <div class="bg-teal-container text-on-teal-container rounded-xl p-lg flex flex-col gap-md">
+              <p class="text-body-md" x-text="'Wonderful! Add ' + boughtFor.first_name + '\'s order now so it counts, or come back to it after your hour.'"></p>
+              <div class="flex gap-sm flex-wrap">
+                <a :href="'/new-order?customer=' + boughtFor.customer_id" target="_blank" rel="noopener" class="bg-primary text-on-primary rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>Start her order</a>
+                <button type="button" @click="next()" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md border border-on-teal-container/30">Next customer</button>
+              </div>
+            </div>
+          </template>
+          <p class="text-body-sm text-on-surface-variant text-pretty">Skip moves her reminders to next week. Messaged and Bought close them and log the check-in.</p>
+        </section>
+      </template>
+    </div>
+  </template>
+</main>
+
+<script>
+  function powerHour() {
+    return {
+      d: null, i: 0, error: "", busy: false, message: "", note: "", boughtFor: null, doneCount: 0,
+      async load() {
+        try { this.d = await api("/power-hour"); this.i = 0; this.prime(); } catch (e) { this.error = e.message; }
+      },
+      current() { return this.d && this.d.queue[this.i]; },
+      prime() { const c = this.current(); this.message = c ? c.message : ""; this.note = ""; this.boughtFor = null; },
+      async check(outcome) {
+        const c = this.current();
+        this.busy = true; this.error = "";
+        try {
+          await api("/power-hour/check-in", { method: "POST", body: { customer_id: c.customer_id, follow_up_ids: c.follow_up_ids, outcome, note: this.note } });
+          this.d.today_counts[outcome]++;
+          if (outcome !== "skipped") this.doneCount++;
+          if (outcome === "bought") { this.boughtFor = c; return; }
+          toast(outcome === "messaged" ? `Logged. ${c.first_name}'s check-in is done.` : `${c.first_name} will come back next week.`);
+          this.next();
+        } catch (e) { this.error = e.message; }
+        finally { this.busy = false; }
+      },
+      next() { this.i++; this.prime(); window.scrollTo({ top: 0, behavior: "smooth" }); },
+    };
+  }
+</script>

@@ -14,6 +14,7 @@ import "./senegence";
 import "./goals";
 import "./money";
 import "./frontload";
+import "./power-hour";
 import "./square/connect";
 import "./square/sync";
 import "./square/invoice";
