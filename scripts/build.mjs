@@ -7,25 +7,31 @@ const root = new URL("..", import.meta.url).pathname;
 const dist = join(root, "dist");
 const version = Date.now().toString(36);
 
+// The menu: four everyday places, three grouped ones, and Settings. Grouped pages share a tab strip,
+// and each keeps its own address so bookmarks still work.
 const primary = [
   { key: "today", label: "Today", icon: "home" },
   { key: "customers", label: "Customers", icon: "group" },
   { key: "orders", label: "Orders", icon: "receipt_long" },
   { key: "follow-ups", label: "Follow-Ups", icon: "chat_bubble_outline" },
 ];
-export const more = [
-  { key: "goals", label: "Goals", icon: "trending_up" },
-  { key: "money", label: "Money", icon: "savings" },
-  { key: "front-load", label: "Front-Load Day", icon: "local_florist" },
-  { key: "club", label: "30% Club", icon: "favorite" },
-  { key: "gifts", label: "Gifts & Boxes", icon: "featured_seasonal_and_gifts" },
-  { key: "win-back", label: "Win-Back", icon: "waving_hand" },
-  { key: "senegence", label: "SeneGence Orders", icon: "content_paste" },
-  { key: "catalog", label: "Product Catalog", icon: "inventory_2" },
-  { key: "square", label: "Square Sync", icon: "sync" },
-  { key: "settings", label: "Settings", icon: "settings" },
+const grow = [
+  { key: "rewards", label: "Rewards", icon: "favorite" },
+  { key: "senegence", label: "SeneGence", icon: "local_florist" },
+  { key: "numbers", label: "Numbers", icon: "trending_up" },
 ];
-const moreKeys = new Set(["more", ...more.map((m) => m.key)]);
+const settingsItem = { key: "settings", label: "Settings", icon: "settings" };
+
+/** Menu item -> the pages under it (the first one is where the menu item goes). */
+const groups = {
+  "follow-ups": [["follow-ups", "Follow-Ups"], ["win-back", "Win-Back"], ["power-hour", "Power Hour"]],
+  rewards: [["club", "30% Club"], ["gifts", "Gifts & Boxes"]],
+  senegence: [["senegence", "Orders"], ["front-load", "Front-Load Day"]],
+  numbers: [["goals", "Goals"], ["money", "Money"]],
+  settings: [["settings", "Settings"], ["catalog", "Product Catalog"], ["square", "Square"], ["backup", "Sheet backup"]],
+};
+const groupOf = (page) => Object.keys(groups).find((g) => groups[g].some(([k]) => k === page));
+const hrefOf = (key) => (groups[key] ? groups[key][0][0] : key);
 
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
@@ -35,7 +41,7 @@ function sideLink(item, active, big) {
   const cls = on
     ? "bg-on-sidebar/15 text-on-sidebar"
     : "text-on-sidebar/80 hover:bg-on-sidebar/10 hover:text-on-sidebar";
-  return `<a href="/${item.key}"${on ? ' aria-current="page"' : ""} title="${esc(item.label)}" class="${cls} rounded-xl px-lg py-sm rail:px-0 rail:justify-center flex items-center gap-md">
+  return `<a href="/${hrefOf(item.key)}"${on ? ' aria-current="page"' : ""} title="${esc(item.label)}" class="${cls} rounded-xl px-lg py-sm rail:px-0 rail:justify-center flex items-center gap-md">
         <span class="material-symbols-outlined text-[20px]${on ? " icon-filled" : ""}" aria-hidden="true">${item.icon}</span>
         <span class="font-label ${text} rail:sr-only">${esc(item.label)}</span></a>`;
 }
@@ -47,6 +53,20 @@ function tab(item, on) {
 }
 
 /** focus: a step-by-step flow like New Order, where the tab bar would only crowd her. */
+/** The tab strip at the top of a grouped page: Rewards > 30% Club | Gifts & Boxes, and so on. */
+function groupTabs(page) {
+  const g = groupOf(page);
+  if (!g) return "";
+  const links = groups[g].map(([key, label]) => {
+    const on = key === page;
+    return `<a href="/${key}"${on ? ' aria-current="page"' : ""} class="${on ? "bg-primary text-on-primary" : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"} rounded-full px-lg py-sm min-h-10 inline-flex items-center whitespace-nowrap font-label text-label-md">${esc(label)}</a>`;
+  });
+  return `<nav aria-label="${esc(g === "follow-ups" ? "Follow-Ups" : g[0].toUpperCase() + g.slice(1))} pages" class="no-print px-lg pt-lg lg:px-3xl lg:pt-2xl -mb-sm lg:-mb-lg">
+  <div class="inline-flex max-w-full overflow-x-auto gap-xs bg-surface-container rounded-full p-xs">${links.join("")}</div>
+</nav>
+`;
+}
+
 function shell(active, focus = false) {
   const sidebar = `<div class="lg:flex min-h-screen">
   <aside class="hidden lg:flex fixed z-10 inset-y-0 left-0 w-[var(--sidebar-w)] bg-sidebar text-on-sidebar flex-col justify-between p-xl rail:px-sm overflow-y-auto overflow-x-hidden transition-[width] duration-200 ease-out">
@@ -72,8 +92,10 @@ function shell(active, focus = false) {
       </div>
       <nav aria-label="Primary navigation" class="flex flex-col gap-xs">
         ${primary.map((i) => sideLink(i, active, true)).join("\n        ")}
-        <div class="pt-lg pb-xs px-lg rail:px-0 rail:pt-sm rail:pb-sm"><span class="font-label text-label-md text-on-sidebar/60 uppercase tracking-wider rail:sr-only">More</span><span class="hidden rail:block border-t border-on-sidebar/15" aria-hidden="true"></span></div>
-        ${more.map((i) => sideLink(i, active, false)).join("\n        ")}
+        <div class="pt-lg pb-xs px-lg rail:px-0 rail:pt-sm rail:pb-sm"><span class="font-label text-label-md text-on-sidebar/60 uppercase tracking-wider rail:sr-only">Grow</span><span class="hidden rail:block border-t border-on-sidebar/15" aria-hidden="true"></span></div>
+        ${grow.map((i) => sideLink(i, active, true)).join("\n        ")}
+        <div class="pt-sm pb-xs px-lg rail:px-0" aria-hidden="true"><span class="block border-t border-on-sidebar/15"></span></div>
+        ${sideLink(settingsItem, active, true)}
       </nav>
     </div>
     <div class="flex flex-col gap-lg pt-2xl">
@@ -99,7 +121,7 @@ function shell(active, focus = false) {
   <nav aria-label="Primary navigation" class="lg:hidden fixed bottom-0 inset-x-0 z-20 bg-surface-container-lowest border-t border-outline-variant pb-[env(safe-area-inset-bottom)]">
     <div class="max-w-[448px] mx-auto grid grid-cols-5 py-xs">
       ${primary.map((i) => tab(i, i.key === active)).join("\n      ")}
-      ${tab({ key: "more", label: "More", icon: "more_horiz" }, moreKeys.has(active))}
+      ${tab({ key: "more", label: "More", icon: "more_horiz" }, ["more", "rewards", "senegence", "numbers", "settings"].includes(active))}
     </div>
   </nav>
 </div>`;
@@ -119,13 +141,16 @@ for (const file of readdirSync(pagesDir).filter((f) => f.endsWith(".html"))) {
   if (!m) throw new Error(`${file} needs a <!--meta {...} --> line at the top`);
   const meta = JSON.parse(m[1]);
   const body = src.slice(m[0].length);
-  const [start, end] = meta.bare ? ["", ""] : shell(meta.nav ?? file.replace(/\.html$/, ""), !!meta.focus);
+  const page = file.replace(/\.html$/, "");
+  const nav = meta.nav ?? page;
+  const [start, end] = meta.bare ? ["", ""] : shell(groupOf(nav) ?? nav, !!meta.focus);
+  const tabs = meta.bare ? "" : groupTabs(page);
   const html = layout
     .replaceAll("{{title}}", esc(meta.title))
     .replaceAll("{{version}}", version)
     .replace("{{shell_start}}", start)
     .replace("{{shell_end}}", end)
-    .replace("{{content}}", body);
+    .replace("{{content}}", tabs + body);
   writeFileSync(join(dist, file), html);
   if (file === "today.html") writeFileSync(join(dist, "index.html"), html);
 }
