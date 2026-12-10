@@ -99,13 +99,15 @@
         <button type="button" @click="newEntry('expense')" class="bg-primary text-on-primary rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>Expense</button>
         <button type="button" @click="newEntry('income')" class="bg-surface-container-low border border-outline-variant rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:border-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>Money in</button>
         <button type="button" @click="newEntry('cost_of_sales')" class="bg-surface-container-low border border-outline-variant rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:border-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>Red Aspen order</button>
-        <button type="button" @click="payout = { paid_on: defaultDate(), amount: '', description: '' }" class="bg-surface-container-low border border-outline-variant rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:border-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>Payout</button>
-        <button type="button" @click="mile = { driven_on: defaultDate(), miles: '', purpose: '' }" class="bg-surface-container-low border border-outline-variant rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:border-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>Miles</button>
+        <button type="button" @click="formError = ''; sure = false; payout = { paid_on: defaultDate(), amount: '', description: '' }" class="bg-surface-container-low border border-outline-variant rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:border-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>Payout</button>
+        <button type="button" @click="formError = ''; sure = false; mile = { driven_on: defaultDate(), miles: '', purpose: '' }" class="bg-surface-container-low border border-outline-variant rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:border-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>Miles</button>
       </div>
 
       <!-- Entries -->
       <section class="flex flex-col gap-sm" aria-labelledby="entries-title">
         <h3 id="entries-title" class="font-title text-title-lg">Money in and out</h3>
+        <p x-show="shownEntries().length && !m.closed_at" class="text-body-sm text-on-surface-variant -mt-xs">Added one by mistake? Tap it to change it or delete it.</p>
+        <p x-show="shownEntries().length && m.closed_at" class="text-body-sm text-on-surface-variant -mt-xs">This month is closed. Reopen it at the bottom of the page to change anything.</p>
         <p x-show="!shownEntries().length" class="text-body-md text-on-surface-variant">Nothing typed in yet for this month. Square sales, SeneGence orders and gifts count on their own.</p>
         <div x-show="shownEntries().length" class="bg-surface-container-lowest border border-outline-variant rounded-xl divide-y divide-outline-variant">
           <template x-for="e in shownEntries()" :key="e.id">
@@ -118,6 +120,7 @@
               </span>
               <span x-show="e.receipt_photo_id" class="material-symbols-outlined text-[18px] text-on-surface-variant" aria-label="Has a receipt">receipt</span>
               <span class="font-title text-title-md tabular-nums shrink-0" x-text="(e.kind === 'income' ? '+' : '-') + money(e.amount_cents)"></span>
+              <span x-show="!m.closed_at" class="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
             </button>
           </template>
         </div>
@@ -131,16 +134,18 @@
             <span class="material-symbols-outlined text-[18px]" aria-hidden="true">upload_file</span>Import a PayQuicker file</button>
         </div>
         <p x-show="!m.payouts.length" class="text-body-md text-on-surface-variant">No payouts yet this month.</p>
-        <template x-for="p in m.payouts" :key="p.id">
-          <div class="flex items-center gap-md">
-            <span class="flex-1 min-w-0 flex flex-col">
-              <span class="font-title text-title-md truncate" x-text="p.memo || p.description || 'Payout'"></span>
-              <span class="text-body-sm text-on-surface-variant" x-text="fmtDate(p.paid_on) + (p.source === 'payquicker' ? ' · from PayQuicker' : ' · typed')"></span>
-            </span>
-            <span class="font-title text-title-md tabular-nums" x-text="money(p.amount_cents)"></span>
-            <button x-show="!m.closed_at" type="button" @click="removePayout(p)" class="w-10 h-10 rounded-full hover:bg-surface-container flex items-center justify-center" :aria-label="'Remove payout from ' + fmtDate(p.paid_on)"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span></button>
-          </div>
-        </template>
+        <div x-show="m.payouts.length" class="flex flex-col divide-y divide-outline-variant -mx-sm">
+          <template x-for="p in m.payouts" :key="p.id">
+            <button type="button" @click="editPayout(p)" :disabled="!!m.closed_at" class="w-full px-sm py-sm rounded-lg flex items-center gap-md text-left hover:bg-surface-container-low disabled:hover:bg-transparent">
+              <span class="flex-1 min-w-0 flex flex-col">
+                <span class="font-title text-title-md truncate" x-text="p.memo || p.description || 'Payout'"></span>
+                <span class="text-body-sm text-on-surface-variant" x-text="fmtDate(p.paid_on) + (p.source === 'payquicker' ? ' · from PayQuicker' : ' · typed')"></span>
+              </span>
+              <span class="font-title text-title-md tabular-nums shrink-0" x-text="money(p.amount_cents)"></span>
+              <span x-show="!m.closed_at" class="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+            </button>
+          </template>
+        </div>
       </section>
 
       <!-- Mileage -->
@@ -150,14 +155,16 @@
           <span class="text-body-sm text-on-surface-variant tabular-nums" x-text="milesThisMonth() + ' miles this month'"></span>
         </div>
         <p x-show="!m.mileage.length" class="text-body-md text-on-surface-variant">No business miles yet this month. They go on your tax summary, not your profit.</p>
-        <template x-for="r in m.mileage" :key="r.id">
-          <div class="flex items-center gap-md">
-            <span class="flex-1 min-w-0 flex flex-col"><span class="font-title text-title-md truncate" x-text="r.purpose"></span>
-              <span class="text-body-sm text-on-surface-variant" x-text="fmtDate(r.driven_on)"></span></span>
-            <span class="font-title text-title-md tabular-nums" x-text="(r.miles_x10 / 10).toLocaleString('en-US') + ' mi'"></span>
-            <button x-show="!m.closed_at" type="button" @click="removeMile(r)" class="w-10 h-10 rounded-full hover:bg-surface-container flex items-center justify-center" :aria-label="'Remove trip: ' + r.purpose"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span></button>
-          </div>
-        </template>
+        <div x-show="m.mileage.length" class="flex flex-col divide-y divide-outline-variant -mx-sm">
+          <template x-for="r in m.mileage" :key="r.id">
+            <button type="button" @click="editMile(r)" :disabled="!!m.closed_at" class="w-full px-sm py-sm rounded-lg flex items-center gap-md text-left hover:bg-surface-container-low disabled:hover:bg-transparent">
+              <span class="flex-1 min-w-0 flex flex-col"><span class="font-title text-title-md truncate" x-text="r.purpose"></span>
+                <span class="text-body-sm text-on-surface-variant" x-text="fmtDate(r.driven_on)"></span></span>
+              <span class="font-title text-title-md tabular-nums shrink-0" x-text="(r.miles_x10 / 10).toLocaleString('en-US') + ' mi'"></span>
+              <span x-show="!m.closed_at" class="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+            </button>
+          </template>
+        </div>
       </section>
 
       <!-- Notes, stock, close -->
@@ -334,8 +341,15 @@
             <a x-show="entry.receipt_photo_id && !entry.receiptPreview" :href="'/api/photos/' + entry.receipt_photo_id" target="_blank" rel="noopener" class="font-label text-label-md underline underline-offset-2">Open</a>
           </div>
           <p x-show="formError" x-text="formError" class="bg-pink-container text-on-pink-container rounded-xl p-md text-body-sm" role="alert"></p>
-          <div class="flex justify-between gap-sm flex-wrap">
-            <button x-show="entry.id" type="button" @click="removeEntry()" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md text-pink" x-text="entry.recurring_id ? 'Not this month' : 'Delete'"></button>
+          <div x-show="sure" x-cloak class="bg-surface-container-low border border-outline-variant rounded-xl p-lg flex flex-col gap-sm" role="alert">
+            <p class="text-body-md text-pretty" x-text="entry.recurring_id ? 'Leave ' + (entry.vendor || 'this subscription') + ' out of ' + fmtMonthLong(m.month) + '? It still comes back next month.' : 'Delete ' + (entry.vendor || label(entry)) + ', ' + money(entry.amount_cents) + ' on ' + fmtDate(entry.on_date) + (entry.receipt_photo_id ? ' and its receipt photo' : '') + '? This can\'t be undone.'"></p>
+            <div class="flex gap-sm justify-end flex-wrap">
+              <button type="button" @click="sure = false" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md">Keep it</button>
+              <button type="button" @click="removeEntry()" :disabled="busy" class="bg-error text-on-error rounded-full px-lg py-sm min-h-11 font-label text-label-md" x-text="entry.recurring_id ? 'Leave it out' : 'Yes, delete'"></button>
+            </div>
+          </div>
+          <div x-show="!sure" class="flex justify-between gap-sm flex-wrap">
+            <button x-show="entry.id" type="button" @click="sure = true" class="rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md text-error hover:bg-pink-container"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span><span x-text="entry.recurring_id ? 'Not this month' : 'Delete'"></span></button>
             <span class="flex gap-sm ml-auto">
               <button type="button" @click="entry = null" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md">Cancel</button>
               <button type="submit" :disabled="busy" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 font-label text-label-md">Save</button>
@@ -351,16 +365,27 @@
     <form @submit.prevent="savePayout()" class="bg-surface-container-lowest w-full lg:max-w-[480px] rounded-t-xl lg:rounded-xl p-xl flex flex-col gap-lg" role="dialog" aria-modal="true" aria-labelledby="payout-title">
       <template x-if="payout">
         <div class="flex flex-col gap-lg">
-          <h2 id="payout-title" class="font-headline text-headline-md">Add a SeneGence payout</h2>
+          <h2 id="payout-title" class="font-headline text-headline-md" x-text="payout.id ? 'Change this payout' : 'Add a SeneGence payout'"></h2>
+          <p x-show="payout.source === 'payquicker'" class="text-body-sm text-on-surface-variant text-pretty">This one came from your PayQuicker file. If you delete it, importing that same file again will bring it back.</p>
           <div class="grid grid-cols-2 gap-md">
             <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Amount</span><input x-model="payout.amount" type="text" inputmode="decimal" placeholder="0.00" class="field" required></label>
             <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Date paid</span><input x-model="payout.paid_on" type="date" class="field" required></label>
           </div>
-          <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Note (optional)</span><input x-model="payout.description" type="text" placeholder="Weekly commission" class="field"></label>
+          <label x-show="payout.source !== 'payquicker'" class="flex flex-col gap-xs"><span class="font-label text-label-md">Note (optional)</span><input x-model="payout.description" type="text" placeholder="Weekly commission" class="field"></label>
           <p x-show="formError" x-text="formError" class="bg-pink-container text-on-pink-container rounded-xl p-md text-body-sm" role="alert"></p>
-          <div class="flex justify-end gap-sm">
+          <div x-show="sure" x-cloak class="bg-surface-container-low border border-outline-variant rounded-xl p-lg flex flex-col gap-sm" role="alert">
+            <p class="text-body-md text-pretty" x-text="'Delete the ' + money(payout.amount_cents) + ' payout from ' + fmtDate(payout.paid_on) + '? This can\'t be undone.'"></p>
+            <div class="flex gap-sm justify-end flex-wrap">
+              <button type="button" @click="sure = false" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md">Keep it</button>
+              <button type="button" @click="removePayout()" :disabled="busy" class="bg-error text-on-error rounded-full px-lg py-sm min-h-11 font-label text-label-md" x-text="'Yes, delete'"></button>
+            </div>
+          </div>
+          <div x-show="!sure" class="flex justify-between gap-sm flex-wrap">
+            <button x-show="payout.id" type="button" @click="sure = true" class="rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md text-error hover:bg-pink-container"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>Delete</button>
+            <span class="flex gap-sm ml-auto">
             <button type="button" @click="payout = null" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md">Cancel</button>
             <button type="submit" :disabled="busy" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 font-label text-label-md">Save payout</button>
+            </span>
           </div>
         </div>
       </template>
@@ -403,16 +428,26 @@
     <form @submit.prevent="saveMile()" class="bg-surface-container-lowest w-full lg:max-w-[480px] rounded-t-xl lg:rounded-xl p-xl flex flex-col gap-lg" role="dialog" aria-modal="true" aria-labelledby="mile-title">
       <template x-if="mile">
         <div class="flex flex-col gap-lg">
-          <h2 id="mile-title" class="font-headline text-headline-md">Add business miles</h2>
+          <h2 id="mile-title" class="font-headline text-headline-md" x-text="mile.id ? 'Change this trip' : 'Add business miles'"></h2>
           <div class="grid grid-cols-2 gap-md">
             <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Miles</span><input x-model="mile.miles" type="text" inputmode="decimal" placeholder="12.5" class="field" required></label>
             <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Date</span><input x-model="mile.driven_on" type="date" class="field" required></label>
           </div>
           <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Where and why</span><input x-model="mile.purpose" type="text" placeholder="Post office, shipping orders" class="field" required></label>
           <p x-show="formError" x-text="formError" class="bg-pink-container text-on-pink-container rounded-xl p-md text-body-sm" role="alert"></p>
-          <div class="flex justify-end gap-sm">
-            <button type="button" @click="mile = null" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md">Cancel</button>
-            <button type="submit" :disabled="busy" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 font-label text-label-md">Save miles</button>
+          <div x-show="sure" x-cloak class="bg-surface-container-low border border-outline-variant rounded-xl p-lg flex flex-col gap-sm" role="alert">
+            <p class="text-body-md text-pretty" x-text="'Delete this trip (' + mile.purpose + ', ' + fmtDate(mile.driven_on) + ')? This can\'t be undone.'"></p>
+            <div class="flex gap-sm justify-end flex-wrap">
+              <button type="button" @click="sure = false" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md">Keep it</button>
+              <button type="button" @click="removeMile()" :disabled="busy" class="bg-error text-on-error rounded-full px-lg py-sm min-h-11 font-label text-label-md" x-text="'Yes, delete'"></button>
+            </div>
+          </div>
+          <div x-show="!sure" class="flex justify-between gap-sm flex-wrap">
+            <button x-show="mile.id" type="button" @click="sure = true" class="rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md text-error hover:bg-pink-container"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>Delete</button>
+            <span class="flex gap-sm ml-auto">
+              <button type="button" @click="mile = null" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md">Cancel</button>
+              <button type="submit" :disabled="busy" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 font-label text-label-md">Save miles</button>
+            </span>
           </div>
         </div>
       </template>
@@ -468,7 +503,7 @@
     return {
       tab: "month", m: null, y: null, t: null, error: "", busy: false, formError: "",
       month: query("month") || "", year: Number(query("year")) || 0,
-      notes: "", stock: "", entry: null, payout: null, pq: null, pqText: "", mile: null, st: null,
+      notes: "", stock: "", sure: false, entry: null, payout: null, pq: null, pqText: "", mile: null, st: null,
       async init() {
         const want = query("tab");
         await this.loadMonth();
@@ -540,11 +575,11 @@
 
       // Entries
       newEntry(kind) {
-        this.formError = "";
+        this.formError = ""; this.sure = false;
         this.entry = { kind, on_date: this.defaultDate(), amount: "", category: kind === "expense" ? "shipping" : Object.keys(this.m.labels[kind])[0], vendor: "", business: kind === "cost_of_sales" ? "red_aspen" : "senegence", note: "", receiptPreview: "" };
       },
       editEntry(e) {
-        this.formError = "";
+        this.formError = ""; this.sure = false;
         this.entry = { ...e, amount: toDollars(e.amount_cents), vendor: e.vendor || "", note: e.note || "", receiptPreview: "" };
       },
       async chooseReceipt() {
@@ -562,19 +597,27 @@
       },
       async removeEntry() {
         const e = this.entry;
-        if (await this.act(() => api(`/money/entries/${e.id}`, { method: "DELETE" }))) { this.entry = null; toast(e.recurring_id ? "Left out for this month." : "Deleted."); }
+        if (await this.act(() => api(`/money/entries/${e.id}`, { method: "DELETE" }))) { this.entry = null; this.sure = false; toast(e.recurring_id ? "Left out for this month." : "Deleted."); }
+        else this.sure = false;
       },
       async confirmSub(e, skip) {
         await this.act(() => api(`/money/entries/${e.id}/confirm`, { method: "POST", body: { skip } }));
       },
 
       // Payouts
+      editPayout(p) {
+        this.formError = ""; this.sure = false;
+        this.payout = { ...p, amount: toDollars(p.amount_cents), description: p.description || "" };
+      },
       async savePayout() {
         const p = this.payout;
-        if (await this.act(() => api("/money/payouts", { method: "POST", body: { paid_on: p.paid_on, amount_cents: toCents(p.amount), description: p.description } }))) { this.payout = null; toast("Payout saved."); }
+        const body = { paid_on: p.paid_on, amount_cents: toCents(p.amount), description: p.description };
+        if (await this.act(() => p.id ? api(`/money/payouts/${p.id}`, { method: "PUT", body }) : api("/money/payouts", { method: "POST", body }))) { this.payout = null; toast("Payout saved."); }
       },
-      async removePayout(p) {
-        await this.act(() => api(`/money/payouts/${p.id}`, { method: "DELETE" }));
+      async removePayout() {
+        const p = this.payout;
+        if (await this.act(() => api(`/money/payouts/${p.id}`, { method: "DELETE" }))) { this.payout = null; toast("Deleted."); }
+        this.sure = false;
       },
       async importPayQuicker() {
         const text = await pickTextFile();
@@ -589,11 +632,20 @@
       },
 
       // Miles
+      editMile(r) {
+        this.formError = ""; this.sure = false;
+        this.mile = { ...r, miles: String(r.miles_x10 / 10) };
+      },
       async saveMile() {
         const r = this.mile;
-        if (await this.act(() => api("/money/mileage", { method: "POST", body: { driven_on: r.driven_on, miles: parseFloat(String(r.miles).replace(/,/g, "")), purpose: r.purpose } }))) { this.mile = null; toast("Miles saved."); }
+        const body = { driven_on: r.driven_on, miles: parseFloat(String(r.miles).replace(/,/g, "")), purpose: r.purpose };
+        if (await this.act(() => r.id ? api(`/money/mileage/${r.id}`, { method: "PUT", body }) : api("/money/mileage", { method: "POST", body }))) { this.mile = null; toast("Miles saved."); }
       },
-      async removeMile(r) { await this.act(() => api(`/money/mileage/${r.id}`, { method: "DELETE" })); },
+      async removeMile() {
+        const r = this.mile;
+        if (await this.act(() => api(`/money/mileage/${r.id}`, { method: "DELETE" }))) { this.mile = null; toast("Deleted."); }
+        this.sure = false;
+      },
 
       // Month
       async saveMonth() {

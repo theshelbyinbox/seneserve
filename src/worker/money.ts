@@ -433,11 +433,29 @@ route("POST", "/api/money/payouts", async (ctx) => {
   return json({ id });
 });
 
-// DELETE /api/money/payouts/:id
-route("DELETE", "/api/money/payouts/:id", async (ctx) => {
+const findPayout = async (ctx: Ctx) => {
   const p = await ctx.db.first<{ paid_on: string }>("SELECT paid_on FROM payouts WHERE distributor_id = ?1 AND id = ?2", ctx.params.id);
   if (!p) throw new HttpError(404, "We couldn't find that payout.");
   await assertOpen(ctx, p.paid_on);
+  return p;
+};
+
+// PUT /api/money/payouts/:id  { paid_on, amount_cents, description? }   (fix a payout typed or imported by mistake)
+route("PUT", "/api/money/payouts/:id", async (ctx) => {
+  await findPayout(ctx);
+  const b = await readJson<{ paid_on?: string; amount_cents?: number; description?: string }>(ctx.request);
+  const paidOn = date(b.paid_on);
+  await assertOpen(ctx, paidOn);
+  await ctx.db.run(
+    "UPDATE payouts SET paid_on = ?3, amount_cents = ?4, description = ?5 WHERE distributor_id = ?1 AND id = ?2",
+    ctx.params.id, paidOn, cents(b.amount_cents, "the payout"), text(b.description, 120),
+  );
+  return json({ ok: true });
+});
+
+// DELETE /api/money/payouts/:id
+route("DELETE", "/api/money/payouts/:id", async (ctx) => {
+  await findPayout(ctx);
   await ctx.db.run("DELETE FROM payouts WHERE distributor_id = ?1 AND id = ?2", ctx.params.id);
   return json({ ok: true });
 });
@@ -524,7 +542,7 @@ route("DELETE", "/api/money/recurring/:id", async (ctx) => {
 });
 
 // ---- Mileage ----
-route("POST", "/api/money/mileage", async (ctx) => {
+async function checkTrip(ctx: Ctx) {
   const b = await readJson<{ driven_on?: string; miles?: number; purpose?: string }>(ctx.request);
   const drivenOn = date(b.driven_on);
   await assertOpen(ctx, drivenOn);
@@ -532,14 +550,29 @@ route("POST", "/api/money/mileage", async (ctx) => {
   if (!Number.isFinite(miles) || miles < 1 || miles > 100_000) throw new HttpError(400, "Please check the miles.");
   const purpose = text(b.purpose, 160);
   if (!purpose) throw new HttpError(400, "Please add where you went and why. Your tax preparer will want it.");
-  const id = newId();
-  await ctx.db.run("INSERT INTO mileage (distributor_id, id, driven_on, miles_x10, purpose) VALUES (?1, ?2, ?3, ?4, ?5)", id, drivenOn, miles, purpose);
-  return json({ id });
-});
-route("DELETE", "/api/money/mileage/:id", async (ctx) => {
+  return { drivenOn, miles, purpose };
+}
+const findTrip = async (ctx: Ctx) => {
   const m = await ctx.db.first<{ driven_on: string }>("SELECT driven_on FROM mileage WHERE distributor_id = ?1 AND id = ?2", ctx.params.id);
   if (!m) throw new HttpError(404, "We couldn't find that trip.");
   await assertOpen(ctx, m.driven_on);
+};
+route("POST", "/api/money/mileage", async (ctx) => {
+  const t = await checkTrip(ctx);
+  const id = newId();
+  await ctx.db.run("INSERT INTO mileage (distributor_id, id, driven_on, miles_x10, purpose) VALUES (?1, ?2, ?3, ?4, ?5)", id, t.drivenOn, t.miles, t.purpose);
+  return json({ id });
+});
+route("PUT", "/api/money/mileage/:id", async (ctx) => {
+  await findTrip(ctx);
+  const t = await checkTrip(ctx);
+  await ctx.db.run(
+    "UPDATE mileage SET driven_on = ?3, miles_x10 = ?4, purpose = ?5 WHERE distributor_id = ?1 AND id = ?2", ctx.params.id, t.drivenOn, t.miles, t.purpose,
+  );
+  return json({ ok: true });
+});
+route("DELETE", "/api/money/mileage/:id", async (ctx) => {
+  await findTrip(ctx);
   await ctx.db.run("DELETE FROM mileage WHERE distributor_id = ?1 AND id = ?2", ctx.params.id);
   return json({ ok: true });
 });
