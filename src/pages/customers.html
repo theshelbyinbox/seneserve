@@ -1,5 +1,5 @@
 <!--meta {"title": "Customers", "nav": "customers"} -->
-<main :class="view === 'board' ? 'max-w-none' : 'max-w-5xl'" class="px-lg py-xl lg:p-3xl flex flex-col gap-xl lg:gap-2xl" x-data="customersPage()" x-init="load()">
+<main :class="view === 'board' ? 'max-w-none' : 'max-w-5xl'" class="px-lg py-xl lg:p-3xl flex flex-col gap-xl lg:gap-2xl" x-data="customersPage()" x-init="fromLink(); load()">
   <header class="flex flex-col lg:flex-row lg:items-center justify-between gap-lg pb-lg lg:pb-xl border-b border-outline-variant">
     <div class="flex items-start justify-between gap-md">
       <div>
@@ -40,15 +40,6 @@
 
     </div>
     <!--#include list-tools-->
-    <div class="flex gap-sm overflow-x-auto -mx-lg px-lg lg:mx-0 lg:px-0 lg:flex-wrap pb-xs" role="group" aria-label="Filter customers">
-      <template x-for="f in filters" :key="f.key">
-        <button type="button" @click="filter = f.key; load()" :aria-pressed="filter === f.key"
-                :class="filter === f.key ? 'bg-primary text-on-primary border-primary' : f.cls + ' hover:border-primary'"
-                class="border rounded-full px-lg py-sm whitespace-nowrap">
-          <span class="font-label text-label-md" x-text="f.label"></span>
-        </button>
-      </template>
-    </div>
   </div>
 
   <template x-if="error">
@@ -136,9 +127,9 @@
 
   <template x-if="loaded && !customers.length && !error">
     <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-sm items-start">
-      <h2 class="font-headline text-headline-md" x-text="q || filter !== 'all' ? 'No one matches that yet' : 'Your customer list starts here'"></h2>
-      <p class="text-body-md text-on-surface-variant" x-text="q || filter !== 'all' ? 'Try another search or filter.' : 'Add your first customer, and she\'ll appear here with her favorites and 30% Club progress.'"></p>
-      <a x-show="!q && filter === 'all'" href="/customer-edit" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 inline-flex items-center gap-xs mt-sm">
+      <h2 class="font-headline text-headline-md" x-text="q || ltCount() ? 'No one matches that yet' : 'Your customer list starts here'"></h2>
+      <p class="text-body-md text-on-surface-variant" x-text="q || ltCount() ? 'Try another search or filter.' : 'Add your first customer, and she\'ll appear here with her favorites and 30% Club progress.'"></p>
+      <a x-show="!q && !ltCount()" href="/customer-edit" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 inline-flex items-center gap-xs mt-sm">
         <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span><span class="font-label text-label-md">Add Customer</span>
       </a>
     </section>
@@ -154,7 +145,7 @@
   };
   function customersPage() {
     return {
-      q: "", filter: query("filter") || "all", customers: [], total: 0, clubNeeded: 10, quietSince: "", loaded: false, error: "",
+      q: "", filter: "all", customers: [], total: 0, clubNeeded: 10, quietSince: "", loaded: false, error: "",
       views: [
         { key: "cards", label: "Cards", icon: "grid_view" },
         { key: "list", label: "List", icon: "view_list" },
@@ -186,6 +177,14 @@
       more: {},
       setView(v) { this.view = v; rememberView("customers", v); },
       // One tag per card, most useful first. The color lives in the tag, so the cards stay calm.
+      // Old links like /customers?filter=win_back pick the same thing in Filter.
+      fromLink() {
+        const f = query("filter");
+        if (f === "follow_up") this.ltSet("status", "follow_up");
+        else if (f === "win_back") this.ltSet("status", "quiet");
+        else if (f === "club_ready") this.ltSet("status", "club_ready");
+        else if (f === "birthday") this.ltSet("birthday", String(new Date().getMonth() + 1).padStart(2, "0"));
+      },
       status(c) {
         if (REWARDS_ON && c.club_ready) return CUSTOMER_STATUS.club_ready;
         if (c.follow_up_due) return CUSTOMER_STATUS.follow_up;
