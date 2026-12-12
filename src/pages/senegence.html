@@ -4,186 +4,72 @@
     <span class="font-label text-label-md text-primary">Money · SeneGence orders</span>
     <div class="flex items-end justify-between gap-md">
       <h1 class="font-display text-display-lg-mobile lg:text-display-lg">SeneGence orders</h1>
-      <button x-show="mode === 'list'" type="button" @click="startPaste()" class="bg-primary text-on-primary rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs shrink-0 hover:opacity-90">
-        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">content_paste</span><span class="font-label text-label-md">Paste invoice</span>
+      <button x-show="mode === 'list'" type="button" @click="chooseCsv()" class="bg-primary text-on-primary rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs shrink-0 hover:opacity-90">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">upload_file</span><span class="font-label text-label-md">Upload invoices CSV</span>
       </button>
     </div>
-    <p class="text-body-sm text-on-surface-variant text-pretty">Paste an invoice and SeneServe reads it for you: PV, your cost, and website customers in one step.</p>
+    <p class="text-body-sm text-on-surface-variant text-pretty">Download your invoices from the SeneGence back office as a CSV and upload it here. SeneServe adds the PV, what you paid, and your website customers in one step.</p>
   </header>
 
   <template x-if="error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" role="alert" x-text="error"></p></template>
 
-  <!-- 1. Paste -->
-  <section x-show="mode === 'paste'" x-cloak class="bg-sky-container/65 border border-sky/25 rounded-xl p-xl flex flex-col gap-lg">
-    <div class="flex flex-col gap-xs">
-      <h2 class="font-headline text-headline-md">Paste your invoice</h2>
-      <p class="text-body-sm text-on-surface-variant text-pretty">Open the SeneGence order email or your back office order. Select from the order number or date down to the order total, copy, and paste it here. The table needs the columns Quantity, Item ID, Description, PV, Price, Total PV and Total Cost.</p>
-    </div>
-    <label class="flex flex-col gap-xs">
-      <span class="sr-only">Invoice text</span>
-      <textarea x-ref="paste" x-model="pasteText" rows="9" class="field font-mono text-[13px]"
-                placeholder="Quantity  Item ID  Description  PV  Price  Total PV  Total Cost&#10;1  3279D  Light MakeSense Tinted Moisturizer  24.00  $48  24.00  $48"></textarea>
-    </label>
-    <div class="flex flex-wrap gap-sm">
-      <button type="button" @click="read()" :disabled="busy || !pasteText.trim()" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 font-label text-label-md disabled:opacity-50" x-text="busy ? 'Reading...' : 'Read invoice'"></button>
-      <button type="button" @click="mode = 'list'; error = ''" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md">Cancel</button>
-    </div>
-  </section>
-
-  <!-- 2. Preview -->
-  <template x-if="mode === 'preview' && p">
+  <!-- Upload: check the orders from the SeneGence CSV before they're saved -->
+  <template x-if="mode === 'upload'">
     <section class="flex flex-col gap-lg">
-      <p x-show="p.duplicate" class="bg-amber-container text-on-amber-container rounded-xl p-lg text-body-md"
-         x-text="p.duplicate ? (form.senegence_no ? 'You already saved this order on ' + fmtDate(p.duplicate.ordered_on, true) + '. Nothing new to add.' : 'This looks like an order you saved on ' + fmtDate(p.duplicate.ordered_on, true) + ' (same date and total). If it\'s a different order, you can still save it.') : ''"></p>
-
-      <div class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-lg">
-        <div class="flex flex-col gap-sm">
-          <span class="font-label text-label-md">Whose order is this?</span>
-          <div role="radiogroup" aria-label="Order type" class="grid grid-cols-2 gap-sm">
-            <button type="button" role="radio" :aria-checked="form.kind === 'stock'" @click="form.kind = 'stock'"
-                    :class="form.kind === 'stock' ? 'bg-teal-container border-teal ring-2 ring-teal/30' : 'bg-surface-container-lowest border-outline-variant'"
-                    class="border rounded-xl p-md text-left flex flex-col gap-xs min-h-11">
-              <span class="font-title text-title-md">My stock order</span>
-              <span class="text-body-sm text-on-surface-variant">Adds PV and your cost</span>
-            </button>
-            <button type="button" role="radio" :aria-checked="form.kind === 'website'" @click="form.kind = 'website'"
-                    :class="form.kind === 'website' ? 'bg-sky-container border-sky ring-2 ring-sky/30' : 'bg-surface-container-lowest border-outline-variant'"
-                    class="border rounded-xl p-md text-left flex flex-col gap-xs min-h-11">
-              <span class="font-title text-title-md">Website order</span>
-              <span class="text-body-sm text-on-surface-variant">Adds PV and her history</span>
-            </button>
-          </div>
-        </div>
-        <div class="grid grid-cols-2 gap-md">
-          <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Order date</span>
-            <input x-model="form.ordered_on" type="date" :max="p.today" required class="field"></label>
-          <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Order number</span>
-            <input x-model="form.senegence_no" type="text" placeholder="Optional" class="field font-mono"></label>
-        </div>
-        <p x-show="!p.parsed.ordered_on" class="text-body-sm text-on-surface-variant -mt-sm">We didn't spot a date in the paste, so it starts as today. Change it if the order was another day.</p>
-      </div>
-
-      <!-- Website order: who it's for -->
-      <div x-show="form.kind === 'website'" class="bg-sky-container/65 border border-sky/25 rounded-xl p-xl flex flex-col gap-md">
-        <h2 class="font-headline text-headline-md">Who ordered?</h2>
-        <p class="text-body-sm text-on-surface-variant -mt-xs">She'll get follow-ups like any order. Website orders aren't counted in your sales or her 30% Club, since SeneGence took the payment.</p>
-        <template x-for="c in p.customers" :key="c.id">
-          <button type="button" role="radio" :aria-checked="form.customer_id === c.id" @click="pickCustomer(c)"
-                  :class="form.customer_id === c.id ? 'border-primary ring-2 ring-primary/30 bg-surface-container-lowest' : 'border-outline-variant bg-surface-container-lowest/70'"
-                  class="border rounded-xl p-md flex items-center gap-md text-left">
-            <span class="w-9 h-9 rounded-full bg-sky-container text-on-sky-container border border-outline-variant flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(c))"></span>
-            <span class="flex-1 min-w-0"><span class="block font-title text-title-md truncate" x-text="fullName(c)"></span>
-              <span class="block text-body-sm text-on-surface-variant truncate" x-text="c.email || 'Already in your customers'"></span></span>
-            <span x-show="form.customer_id === c.id" class="material-symbols-outlined icon-filled text-primary" aria-hidden="true">check_circle</span>
-          </button>
-        </template>
-        <label class="relative flex items-center">
-          <span class="sr-only">Search customers</span>
-          <span class="material-symbols-outlined text-[18px] text-on-surface-variant absolute left-4 pointer-events-none" aria-hidden="true">search</span>
-          <input type="search" x-model="customerQ" @input.debounce.250ms="searchCustomers()" placeholder="Search your customers..." class="field pl-11">
+      <div class="bg-sky-container/65 border border-sky/25 rounded-xl p-xl flex flex-col gap-md">
+        <h2 class="font-headline text-headline-md" x-text="csv.rows.length === 1 ? '1 order in this file' : csv.rows.length + ' orders in this file'"></h2>
+        <p class="text-body-sm text-on-surface-variant text-pretty">Orders in your own name are your stock orders. Orders in anyone else's name are website orders, and they go on that customer's history. Change any row before you add them.</p>
+        <label class="flex flex-col gap-xs max-w-[360px]">
+          <span class="font-label text-label-md">Your name on SeneGence</span>
+          <select x-model="csv.ownName" @change="relabel()" class="field">
+            <template x-for="n in csv.names" :key="n"><option :value="n" x-text="n"></option></template>
+          </select>
         </label>
-        <template x-for="c in customerResults" :key="c.id">
-          <button type="button" @click="pickCustomer(c)" :class="form.customer_id === c.id ? 'border-primary ring-2 ring-primary/30' : 'border-outline-variant'"
-                  class="bg-surface-container-lowest border rounded-xl px-md py-sm flex items-center justify-between gap-md text-left min-h-11">
-            <span class="font-title text-title-md truncate" x-text="fullName(c)"></span>
-            <span x-show="form.customer_id === c.id" class="material-symbols-outlined icon-filled text-primary" aria-hidden="true">check_circle</span>
-          </button>
-        </template>
-        <button type="button" @click="form.customer_id = null; customerResults = []" :aria-pressed="!form.customer_id"
-                :class="!form.customer_id ? 'border-primary ring-2 ring-primary/30' : 'border-outline-variant'"
-                class="bg-surface-container-lowest border rounded-xl p-md flex flex-col gap-md text-left">
-          <span class="font-title text-title-md inline-flex items-center gap-xs"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">person_add</span>Add her as a new customer</span>
-        </button>
-        <div x-show="!form.customer_id" class="grid sm:grid-cols-2 gap-md">
-          <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Her name</span>
-            <input x-model="form.new_name" type="text" placeholder="Claire Miller" class="field"></label>
-          <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Email</span>
-            <input x-model="form.new_email" type="email" placeholder="Optional" class="field"></label>
-        </div>
       </div>
 
-      <!-- Items -->
-      <div class="flex flex-col gap-sm">
-        <div class="flex items-end justify-between gap-md">
-          <h2 class="font-headline text-headline-md" x-text="lines.length === 1 ? '1 item' : lines.length + ' items'"></h2>
-          <span x-show="toLink() > 0" class="font-label text-label-md bg-amber-container text-on-amber-container rounded-full px-md py-xs" x-text="toLink() + ' to link'"></span>
+      <div class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+        <div class="hidden lg:grid grid-cols-[110px_100px_minmax(0,1.2fr)_80px_100px_160px_minmax(0,1.3fr)] gap-md px-xl py-sm bg-surface-container-low border-b border-outline-variant font-label text-label-md text-on-surface-variant">
+          <span>Date</span><span>Order ID</span><span>Name</span><span class="text-right">PV</span><span class="text-right">Total</span><span>What is it</span><span>Customer</span>
         </div>
-        <p x-show="toLink() > 0" class="text-body-sm text-on-surface-variant">Link each new item to a product you already have, or add it to your catalog. Next time it matches by itself.</p>
-        <template x-for="(l, i) in lines" :key="i">
-          <article :class="l.is_sample ? 'bg-surface-container-low border-outline-variant' : 'bg-surface-container-lowest border-outline-variant'" class="border rounded-xl p-lg flex flex-col gap-sm">
-            <div class="flex items-start justify-between gap-md">
-              <div class="min-w-0">
-                <p class="font-title text-title-md text-pretty"><span class="tabular-nums" x-text="l.quantity + ' × '"></span><span x-text="l.description"></span></p>
-                <p class="text-body-sm text-on-surface-variant"><span class="font-mono text-[13px]" x-text="l.item_id"></span><span x-show="!l.is_sample" x-text="' · ' + fmtPv(l.total_pv_x100) + ' PV'"></span></p>
-              </div>
-              <span class="font-title text-title-md tabular-nums shrink-0" x-text="l.is_sample ? 'Sample' : money(l.total_cost_cents)"></span>
-            </div>
-            <p x-show="l.check" class="text-body-sm text-on-amber-container bg-amber-container rounded-lg px-md py-xs" x-text="l.check"></p>
-            <template x-if="!l.is_sample">
-              <div class="flex flex-col gap-xs">
-                <template x-if="l.choice && l.choice !== 'new' && l.match && l.choice === l.match.id">
-                  <p class="text-body-sm inline-flex items-center gap-xs">
-                    <span class="material-symbols-outlined text-[18px] text-teal" aria-hidden="true">link</span>
-                    <span x-text="(l.match.how === 'similar' ? 'Looks like ' : 'Matched to ') + l.match.master_name"></span>
-                    <button type="button" @click="l.choice = ''" class="font-label text-label-md text-on-surface-variant underline underline-offset-2 ml-xs">Change</button>
-                  </p>
-                </template>
-                <label x-show="!(l.choice && l.choice !== 'new' && l.match && l.choice === l.match.id)" class="flex flex-col gap-xs">
-                  <span class="font-label text-label-md">Link to product</span>
-                  <select x-model="l.choice" class="field">
-                    <option value="">Choose a product...</option>
-                    <option value="new">+ Add it to my catalog as new</option>
-                    <template x-for="pr in products" :key="pr.id"><option :value="pr.id" x-text="pr.master_name" :selected="l.choice === pr.id"></option></template>
-                  </select>
-                </label>
-              </div>
+        <template x-for="r in csv.rows" :key="r.no">
+          <div :class="r.saved || r.kind === 'skip' ? 'opacity-60' : ''" class="grid grid-cols-2 lg:grid-cols-[110px_100px_minmax(0,1.2fr)_80px_100px_160px_minmax(0,1.3fr)] items-center gap-x-md gap-y-xs px-lg lg:px-xl py-md border-b border-outline-variant last:border-b-0">
+            <span class="text-body-sm tabular-nums" x-text="fmtDate(r.ordered_on)"></span>
+            <span class="text-body-sm tabular-nums text-right lg:text-left" x-text="'#' + r.no"></span>
+            <span class="font-title text-title-md truncate col-span-2 lg:col-span-1" x-text="r.name"></span>
+            <span class="text-body-sm tabular-nums lg:text-right" x-text="fmtPv(r.pv_x100) + ' PV'"></span>
+            <span class="text-body-sm tabular-nums text-right" x-text="money(r.total_cents)"></span>
+            <template x-if="r.saved"><span class="col-span-2 lg:col-span-2 font-label text-label-md bg-surface-container text-on-surface-variant rounded-full px-md py-xs justify-self-start">Already saved</span></template>
+            <template x-if="!r.saved">
+              <select x-model="r.kind" class="field !min-h-10 !py-xs col-span-2 lg:col-span-1" :aria-label="'What is order ' + r.no">
+                <option value="stock">My stock order</option>
+                <option value="website">Website order</option>
+                <option value="skip">Skip it</option>
+              </select>
             </template>
-          </article>
-        </template>
-      </div>
-
-      <!-- Totals -->
-      <div class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-md">
-        <div class="flex items-baseline justify-between gap-md">
-          <span class="font-title text-title-lg">Total PV</span>
-          <span class="font-display text-headline-lg tabular-nums" x-text="fmtPv(totalPv())"></span>
-        </div>
-        <div class="flex items-baseline justify-between gap-md text-body-md">
-          <span class="text-on-surface-variant">Retail value</span>
-          <span class="tabular-nums" x-text="money(retail())"></span>
-        </div>
-        <template x-if="form.kind === 'stock'">
-          <div class="flex flex-col gap-md border-t border-outline-variant pt-md">
-            <div class="grid grid-cols-3 gap-md">
-              <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Discount</span>
-                <span class="relative flex items-center"><input x-model.number="form.discount_pct" type="number" min="0" max="90" inputmode="numeric" class="field pr-8"><span class="absolute right-4 text-on-surface-variant" aria-hidden="true">%</span></span></label>
-              <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Shipping</span>
-                <input x-model="form.shipping" type="text" inputmode="decimal" placeholder="0.00" class="field"></label>
-              <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Tax</span>
-                <input x-model="form.tax" type="text" inputmode="decimal" placeholder="0.00" class="field"></label>
-            </div>
-            <div class="flex items-baseline justify-between gap-md text-body-md">
-              <span class="text-on-surface-variant">Products after discount</span>
-              <span class="tabular-nums" x-text="money(productCost())"></span>
-            </div>
-            <div class="flex items-baseline justify-between gap-md">
-              <span class="font-title text-title-md">You paid</span>
-              <span class="font-title text-title-lg tabular-nums" x-text="money(paid())"></span>
-            </div>
-            <p x-show="p.parsed.order_total_cents && Math.abs(p.parsed.order_total_cents - paid()) > 100" class="text-body-sm text-on-surface-variant"
-               x-text="'The invoice total says ' + money(p.parsed.order_total_cents || 0) + '. If that\'s different, check the discount, shipping and tax above.'"></p>
+            <template x-if="!r.saved">
+              <span class="col-span-2 lg:col-span-1 text-body-sm min-w-0">
+                <span x-show="r.kind === 'website' && r.match" class="inline-flex items-center gap-xs text-on-teal-container"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">check_circle</span><span x-text="'Goes on ' + (r.match ? fullName(r.match) : '') + '\'s history'"></span></span>
+                <label x-show="r.kind === 'website' && !r.match" class="inline-flex items-start gap-xs">
+                  <input type="checkbox" x-model="r.addCustomer" class="w-5 h-5 accent-primary">
+                  <span x-text="'Add ' + r.name + ' as a customer'"></span>
+                </label>
+                <span x-show="r.kind === 'stock'" class="text-on-surface-variant" x-text="'Counts as ' + money(r.total_cents) + ' you paid'"></span>
+              </span>
+            </template>
           </div>
         </template>
-        <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Note</span>
-          <input x-model="form.note" type="text" placeholder="Optional, like December front load" class="field"></label>
       </div>
 
+      <div class="bg-teal-container/65 border border-teal/25 rounded-xl p-lg flex flex-wrap items-center justify-between gap-md">
+        <span class="text-body-md" x-text="csvSummary()"></span>
+      </div>
       <p x-show="formError" x-text="formError" class="bg-pink-container text-on-pink-container rounded-xl p-md text-body-sm" role="alert"></p>
       <div class="flex flex-wrap gap-sm justify-end">
-        <button type="button" @click="startPaste()" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md">Start over</button>
-        <button type="button" @click="save()" :disabled="busy || (p.duplicate && !!form.senegence_no)"
+        <button type="button" @click="mode = 'list'; csv = null" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md">Cancel</button>
+        <button type="button" @click="chooseCsv()" class="rounded-full px-lg py-sm min-h-11 font-label text-label-md border border-outline-variant">Choose another file</button>
+        <button type="button" @click="saveCsv()" :disabled="busy || !toAdd().length"
                 class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 font-label text-label-md disabled:opacity-50"
-                x-text="busy ? 'Saving...' : (p.duplicate && !form.senegence_no ? 'Save anyway' : 'Save order')"></button>
+                x-text="busy ? 'Adding...' : (toAdd().length === 1 ? 'Add 1 order' : 'Add ' + toAdd().length + ' orders')"></button>
       </div>
     </section>
   </template>
@@ -223,7 +109,7 @@
             <span class="lg:hidden font-title text-title-md tabular-nums text-right" x-text="fmtPv(o.total_pv_x100) + ' PV'"></span>
             <span class="flex items-center gap-sm min-w-0"><span :class="o.kind === 'website' ? 'bg-sky-container text-on-sky-container' : 'bg-teal-container text-on-teal-container'" class="rounded-full px-sm py-[2px] font-label text-label-md whitespace-nowrap" x-text="o.kind === 'website' ? 'Website' : 'My stock'"></span>
               <span class="truncate text-body-sm" x-text="(o.first_name ? shortName(o) : '') + (o.senegence_no ? (o.first_name ? ' · ' : '') + '#' + o.senegence_no : '')"></span></span>
-            <span class="hidden lg:block text-body-sm tabular-nums" x-text="o.lines + (o.lines === 1 ? ' item' : ' items')"></span>
+            <span class="hidden lg:block text-body-sm tabular-nums" x-text="o.lines ? o.lines + (o.lines === 1 ? ' item' : ' items') : '-'"></span>
             <span class="hidden lg:block text-right font-title text-title-md tabular-nums" x-text="fmtPv(o.total_pv_x100)"></span>
             <span class="hidden lg:block text-right text-body-sm tabular-nums" x-text="money(paid(o))"></span>
             <span class="hidden lg:block"><span x-show="o.unlinked" class="font-label text-label-md bg-amber-container text-on-amber-container rounded-full px-md py-xs whitespace-nowrap" x-text="o.unlinked + ' to link'"></span></span>
@@ -237,12 +123,12 @@
             <div class="flex items-start justify-between gap-md w-full">
               <div class="min-w-0">
                 <p class="font-title text-title-md flex items-center gap-sm flex-wrap"><span :class="o.kind === 'website' ? 'bg-sky-container text-on-sky-container' : 'bg-teal-container text-on-teal-container'" class="rounded-full px-sm py-[2px] font-label text-label-md" x-text="o.kind === 'website' ? 'Website order' : 'My stock order'"></span><span x-show="o.first_name" x-text="o.first_name ? shortName(o) : ''"></span></p>
-                <p class="text-body-sm text-on-surface-variant" x-text="fmtDate(o.ordered_on) + (o.senegence_no ? ' · #' + o.senegence_no : '') + ' · ' + o.lines + (o.lines === 1 ? ' item' : ' items')"></p>
+                <p class="text-body-sm text-on-surface-variant" x-text="fmtDate(o.ordered_on) + (o.senegence_no ? ' · #' + o.senegence_no : '') + (o.lines ? ' · ' + o.lines + (o.lines === 1 ? ' item' : ' items') : '')"></p>
               </div>
               <span class="font-title text-title-md tabular-nums shrink-0" x-text="fmtPv(o.total_pv_x100) + ' PV'"></span>
             </div>
             <div class="flex items-center justify-between gap-md w-full">
-              <span class="text-body-sm text-on-surface-variant tabular-nums" x-text="o.kind === 'stock' ? 'You paid ' + money(o.total_cost_cents + o.shipping_cents + o.tax_cents) : 'Retail ' + money(o.retail_cents)"></span>
+              <span class="text-body-sm text-on-surface-variant tabular-nums" x-text="o.kind === 'stock' ? 'You paid ' + money(o.total_cost_cents + o.shipping_cents + o.tax_cents) : 'Order total ' + money(o.retail_cents)"></span>
               <span x-show="o.unlinked" class="font-label text-label-md bg-amber-container text-on-amber-container rounded-full px-md py-xs" x-text="o.unlinked + ' to link'"></span>
             </div>
           </button>
@@ -252,8 +138,8 @@
       <template x-if="loaded && !orders.length">
         <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-sm items-start">
           <h2 class="font-headline text-headline-md">Your SeneGence orders live here</h2>
-          <p class="text-body-md text-on-surface-variant">Paste your first invoice and SeneServe will add up the PV for you. No more typing every order into a spreadsheet.</p>
-          <button type="button" @click="startPaste()" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 font-label text-label-md mt-sm">Paste invoice</button>
+          <p class="text-body-md text-on-surface-variant text-pretty">In the SeneGence back office, download your invoices as a CSV file, then upload it here. SeneServe adds up the PV for you. No more typing every order into a spreadsheet.</p>
+          <button type="button" @click="chooseCsv()" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 font-label text-label-md mt-sm">Upload invoices CSV</button>
         </section>
       </template>
     </section>
@@ -338,79 +224,92 @@
         sort: "ordered_on", dir: "desc",
       }),
       ltItems() { return this.orders; },
-      products: [], pasteText: "", p: null, lines: [], form: {}, formError: "",
-      customerQ: "", customerResults: [], detail: null, confirmDelete: false,
+      products: [], csv: null, formError: "", detail: null, confirmDelete: false,
       async load() {
         try {
           const d = await api("/senegence/orders");
           Object.assign(this, { orders: d.orders, thisMonth: d.thisMonth, error: "" });
         } catch (e) { this.error = e.message; }
         this.loaded = true;
-        if (query("paste") && !this.p) this.startPaste();
       },
       async loadProducts() {
         if (this.products.length) return;
         try { this.products = (await api("/products")).products; } catch (e) { this.error = e.message; }
       },
-      startPaste() {
-        Object.assign(this, { mode: "paste", pasteText: "", p: null, error: "", formError: "" });
-        this.loadProducts();
-        this.$nextTick(() => this.$refs.paste && this.$refs.paste.focus());
-      },
-      async read() {
-        this.busy = true; this.error = "";
-        try {
-          const d = await api("/senegence/parse", { method: "POST", body: { text: this.pasteText } });
-          await this.loadProducts();
-          this.p = d;
-          this.lines = d.lines.map((l) => ({ ...l, choice: l.match ? l.match.id : "" }));
-          const cust = d.customers.length === 1 ? d.customers[0] : null;
-          this.form = {
-            kind: d.suggested.kind, ordered_on: d.parsed.ordered_on || d.today, senegence_no: d.parsed.senegence_no || "",
-            discount_pct: d.suggested.discount_pct, shipping: toDollars(d.parsed.shipping_cents || 0), tax: toDollars(d.parsed.tax_cents || 0),
-            note: "", customer_id: cust ? cust.id : null, new_name: cust ? "" : (d.parsed.name || ""), new_email: d.parsed.email || "",
-          };
-          this.customerQ = ""; this.customerResults = [];
-          this.mode = "preview";
-          window.scrollTo({ top: 0, behavior: "smooth" });
-        } catch (e) { this.error = e.message; }
-        this.busy = false;
-      },
-      pickCustomer(c) { this.form.customer_id = c.id; },
-      async searchCustomers() {
-        const q = this.customerQ.trim();
-        if (!q) { this.customerResults = []; return; }
-        try { this.customerResults = (await api(`/customers?q=${encodeURIComponent(q)}`)).customers.slice(0, 6); } catch (e) { this.formError = e.message; }
-      },
-      toLink() { return this.lines.filter((l) => !l.is_sample && !l.choice).length; },
-      totalPv() { return this.lines.reduce((t, l) => t + l.total_pv_x100, 0); },
-      retail() { return this.lines.reduce((t, l) => t + l.total_cost_cents, 0); },
-      productCost() { return Math.round((this.retail() * (100 - (Number(this.form.discount_pct) || 0))) / 100); },
-      paid() { return this.productCost() + toCents(this.form.shipping) + toCents(this.form.tax); },
-      async save() {
-        this.formError = "";
-        if (this.toLink() > 0) { this.formError = "Please link each item to a product, or choose Add it to my catalog as new."; return; }
-        if (this.form.kind === "website" && !this.form.customer_id && !this.form.new_name.trim()) {
-          this.formError = "Who placed this website order? Pick a customer or add her name."; return;
+      // Reads SeneGence's invoice download: Order ID, Name, Order Date & Time, Total PV, Order Total, Shipping Status.
+      async chooseCsv() {
+        this.error = ""; this.formError = "";
+        const text = await pickTextFile();
+        if (text == null) return;
+        const grid = parseCsv(text.replace(/^\uFEFF/, ""));
+        const head = (grid.shift() || []).map((h) => h.trim().toLowerCase());
+        const col = (...names) => head.findIndex((h) => names.includes(h));
+        const idx = { no: col("order id", "order", "order number", "invoice", "invoice id"), name: col("name", "customer", "customer name"),
+                      date: col("order date & time", "order date", "date"), pv: col("total pv", "pv"), total: col("order total", "total"),
+                      status: col("shipping status", "status") };
+        if (idx.no < 0 || idx.date < 0 || idx.pv < 0) {
+          this.error = "That file doesn't look like the SeneGence invoices download. It needs the columns Order ID, Name, Order Date & Time, Total PV and Order Total.";
+          return;
         }
-        this.busy = true;
-        const f = this.form;
-        const body = {
-          kind: f.kind, ordered_on: f.ordered_on, senegence_no: f.senegence_no, note: f.note, raw_text: this.pasteText,
-          discount_pct: f.discount_pct, shipping_cents: toCents(f.shipping), tax_cents: toCents(f.tax),
-          customer_id: f.kind === "website" ? f.customer_id : null,
-          new_customer: f.kind === "website" && !f.customer_id ? { full_name: f.new_name, email: f.new_email } : null,
-          allow_duplicate: !!this.p.duplicate,
-          lines: this.lines.map((l) => ({
-            item_id: l.item_id, description: l.description, quantity: l.quantity, pv_x100: l.pv_x100, price_cents: l.price_cents,
-            total_pv_x100: l.total_pv_x100, total_cost_cents: l.total_cost_cents,
-            product_id: l.choice && l.choice !== "new" ? l.choice : null, add_to_catalog: l.choice === "new",
-          })),
+        const num = (v) => Number(String(v || "").replace(/[$,\s]/g, "")) || 0;
+        const isoDate = (v) => {
+          const m = String(v || "").trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+          if (m) return `${m[3].length === 2 ? "20" + m[3] : m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
+          const iso = String(v || "").trim().match(/^\d{4}-\d{2}-\d{2}/);
+          return iso ? iso[0] : "";
         };
+        const rows = grid.filter((r) => r.some((c) => String(c).trim())).map((r) => ({
+          no: String(r[idx.no] || "").trim(), name: String(idx.name >= 0 ? r[idx.name] || "" : "").trim().replace(/\s+/g, " "),
+          ordered_on: isoDate(r[idx.date]), pv_x100: Math.round(num(r[idx.pv]) * 100),
+          total_cents: Math.round(num(idx.total >= 0 ? r[idx.total] : 0) * 100), status: idx.status >= 0 ? String(r[idx.status] || "").trim() : "",
+        })).filter((r) => r.no && r.ordered_on);
+        if (!rows.length) { this.error = "We couldn't find any orders in that file."; return; }
+        // Her own name is the one on most orders (she can change it).
+        const count = {};
+        for (const r of rows) if (r.name) count[r.name] = (count[r.name] || 0) + 1;
+        const names = Object.keys(count).sort((x, y) => count[y] - count[x]);
+        let own = names[0] || "";
+        try { const saved = localStorage.getItem("seneserve-sg-own-name"); if (saved && count[saved]) own = saved; } catch {}
+        // Website customers she already has, by full name.
+        let customers = [];
+        try { customers = (await api("/customers")).customers; } catch {}
+        const byName = new Map(customers.map((c) => [fullName(c).toLowerCase(), c]));
+        const saved = new Set(this.orders.map((o) => String(o.senegence_no || "").toUpperCase()));
+        this.csv = {
+          names, ownName: own,
+          rows: rows.map((r) => ({ ...r, saved: saved.has(r.no.toUpperCase()), match: byName.get(r.name.toLowerCase()) || null,
+                                  addCustomer: !/missing|unknown/i.test(r.name), kind: "stock" })),
+        };
+        this.relabel();
+        this.mode = "upload";
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      },
+      relabel() {
+        try { localStorage.setItem("seneserve-sg-own-name", this.csv.ownName); } catch {}
+        for (const r of this.csv.rows) r.kind = r.name === this.csv.ownName ? "stock" : "website";
+      },
+      toAdd() { return this.csv ? this.csv.rows.filter((r) => !r.saved && r.kind !== "skip") : []; },
+      csvSummary() {
+        const add = this.toAdd(), pv = add.reduce((t, r) => t + r.pv_x100, 0);
+        const stock = add.filter((r) => r.kind === "stock").length, web = add.length - stock;
+        const already = this.csv.rows.filter((r) => r.saved).length;
+        const parts = [`${fmtPv(pv)} PV from ${add.length === 1 ? "1 order" : add.length + " orders"}`];
+        if (add.length) parts.push(`${stock} stock, ${web} website`);
+        if (already) parts.push(`${already} already saved`);
+        return parts.join(" · ");
+      },
+      async saveCsv() {
+        this.busy = true; this.formError = "";
+        const rows = this.toAdd().map((r) => ({
+          senegence_no: r.no, ordered_on: r.ordered_on, pv_x100: r.pv_x100, total_cents: r.total_cents, kind: r.kind,
+          customer_id: r.kind === "website" && r.match ? r.match.id : null,
+          new_customer_name: r.kind === "website" && !r.match && r.addCustomer ? r.name : null,
+        }));
         try {
-          const r = await api("/senegence/orders", { method: "POST", body });
-          toast(`Saved. That's ${fmtPv(r.total_pv_x100)} PV added for ${fmtMonthLong(f.ordered_on)}.`);
-          Object.assign(this, { mode: "list", p: null, pasteText: "", products: [] });
+          const d = await api("/senegence/import", { method: "POST", body: { rows } });
+          const extra = [d.duplicates ? `${d.duplicates} already saved` : "", d.new_customers ? `${d.new_customers} new ${d.new_customers === 1 ? "customer" : "customers"}` : ""].filter(Boolean);
+          toast(`Added ${d.added === 1 ? "1 order" : d.added + " orders"}${extra.length ? " (" + extra.join(", ") + ")" : ""}.`);
+          Object.assign(this, { mode: "list", csv: null });
           await this.load();
         } catch (e) { this.formError = e.message; }
         this.busy = false;

@@ -398,3 +398,108 @@ route("DELETE", "/api/senegence/orders/:id", async (ctx) => {
   if (g.order_id) await removeHistoryOrder(ctx, g.order_id);
   return json({ ok: true });
 });
+
+interface CsvRowIn {
+  senegence_no?: string;
+  ordered_on?: string;
+  pv_x100?: number;
+  total_cents?: number;
+  kind?: string;            // stock | website | skip
+  customer_id?: string | null;
+  new_customer_name?: string | null;
+}
+
+// POST /api/senegence/import  { rows }  saves orders from SeneGence's invoice CSV download.
+// The CSV has one line per order (Order ID, Name, Order Date & Time, Total PV, Order Total, Shipping Status),
+// so these orders carry PV and totals but no item lines. Orders already saved (same Order ID) are skipped.
+route("POST", "/api/senegence/import", async (ctx) => {
+  const body = await readJson<{ rows?: CsvRowIn[] }>(ctx.request);
+  const s = await loadSettings(ctx);
+  const rows = Array.isArray(body.rows) ? body.rows : [];
+  if (!rows.length) throw new HttpError(400, "There are no orders to add.");
+  if (rows.length > 300) throw new HttpError(400, "Please upload 300 orders or fewer at a time.");
+
+  const clean = rows.filter((r) => r.kind !== "skip").map((r) => {
+    const no = text(r.senegence_no, 30)?.toUpperCase();
+    if (!no) throw new HttpError(400, "Each order needs its Order ID.");
+    const orderedOn = isDate(r.ordered_on) ? r.ordered_on : null;
+    if (!orderedOn || orderedOn > addDays(s.today, 1)) throw new HttpError(400, `Please check the date on order ${no}.`);
+    const kind = r.kind === "website" ? "website" : "stock";
+    return {
+      no, orderedOn, kind,
+      pv: whole(r.pv_x100, 0, 100_000_000, `PV on order ${no}`),
+      total: whole(r.total_cents, 0, 100_000_000, `total on order ${no}`),
+      customerId: kind === "website" ? text(r.customer_id, 60) : null,
+      newName: kind === "website" && !r.customer_id ? text(r.new_customer_name, 120) : null,
+    };
+  });
+  const skipped = rows.length - clean.length;
+
+  // Order IDs she already has, and repeats inside the file.
+  const have = new Set((await ctx.db.all<{ senegence_no: string }>(
+    "SELECT senegence_no FROM senegence_orders WHERE distributor_id = ?1 AND senegence_no IS NOT NULL",
+  )).map((r) => r.senegence_no.toUpperCase()));
+  const fresh = clean.filter((r) => (have.has(r.no) ? false : (have.add(r.no), true)));
+  const duplicates = clean.length - fresh.length;
+
+  // Customers she picked must be hers.
+  const picked = [...new Set(fresh.map((r) => r.customerId).filter(Boolean))] as string[];
+  if (picked.length) {
+    const marks = picked.map((_, i) => `?${i + 2}`).join(", ");
+    const found = await ctx.db.all<{ id: string }>(`SELECT id FROM customers WHERE distributor_id = ?1 AND id IN (${marks})`, ...picked);
+    if (found.length !== picked.length) throw new HttpError(400, "One of those customers isn't in your list anymore.");
+  }
+
+  let added = 0, newCustomers = 0;
+  const made = new Map<string, string>(); // new names in this file, so one person is added once
+  for (const r of fresh) {
+    let customerId = r.customerId;
+    let historyId: string | null = null;
+    if (r.kind === "website") {
+      if (!customerId && r.newName) {
+        const key = r.newName.toLowerCase();
+        customerId = made.get(key) ?? null;
+        if (!customerId) {
+          const [first, ...rest] = r.newName.split(/\s+/);
+          customerId = newId();
+          await ctx.db.run(
+            `INSERT INTO customers (distributor_id, id, first_name, last_name, customer_since, notes)
+             VALUES (?1, ?2, ?3, ?4, ?5, 'Added from a SeneGence website order.')`,
+            customerId, first, rest.join(" ") || null, r.orderedOn,
+          );
+          made.set(key, customerId);
+          newCustomers++;
+        }
+      }
+      if (customerId && r.total > 0) {
+        const saved = await saveOrder(ctx, s, {
+          customer_id: customerId, sold_on: r.orderedOn, delivery: "shipped", payment: "already_paid",
+          items: [{ product_id: null, name: `SeneGence website order #${r.no}`, quantity: 1, unit_price_cents: r.total, club_qualifying: false }],
+          notes: `SeneGence website order ${r.no}. Paid to SeneGence, so it isn't counted in your sales or the 30% Club.`,
+        }, { source: "senegence_web", historical: true });
+        historyId = saved.id;
+      }
+    }
+    try {
+      await ctx.db.run(
+        `INSERT INTO senegence_orders (distributor_id, id, kind, ordered_on, senegence_no, customer_id, order_id, total_pv_x100,
+                                       retail_cents, discount_pct, total_cost_cents, note)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'From the SeneGence invoice download.')`,
+        newId(), r.kind, r.orderedOn, r.no, customerId, historyId, r.pv,
+        r.kind === "website" ? r.total : 0, r.kind === "stock" ? discountForPv(r.pv) : 0, r.kind === "stock" ? r.total : 0,
+      );
+    } catch (err) {
+      if (historyId) await removeHistoryOrder(ctx, historyId);
+      throw err;
+    }
+    added++;
+  }
+  // A real stock order is in, so the Front-Load plan is done.
+  if (fresh.some((r) => r.kind === "stock")) {
+    await ctx.db.batch([
+      ctx.db.prepare("DELETE FROM senegence_order_lines WHERE distributor_id = ?1 AND senegence_order_id IN (SELECT id FROM senegence_orders WHERE distributor_id = ?1 AND status = 'draft')"),
+      ctx.db.prepare("DELETE FROM senegence_orders WHERE distributor_id = ?1 AND status = 'draft'"),
+    ]);
+  }
+  return json({ added, duplicates, skipped, new_customers: newCustomers });
+});
