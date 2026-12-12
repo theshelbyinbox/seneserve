@@ -1,0 +1,48 @@
+<!-- Filter and sort, the same on every list. The page spreads listTools() into its data and gives ltItems(). -->
+<div class="flex flex-col gap-sm no-print">
+  <div class="flex items-center gap-sm flex-wrap">
+    <button type="button" @click="lt.open = !lt.open" :aria-expanded="lt.open.toString()"
+            :class="ltCount() ? 'bg-secondary-container border-primary text-on-secondary-container' : 'bg-surface-container-lowest border-outline-variant hover:border-primary'"
+            class="border rounded-full pl-md pr-lg py-xs min-h-9 inline-flex items-center gap-xs font-label text-label-md">
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">filter_list</span>
+      <span x-text="ltCount() ? 'Filters (' + ltCount() + ')' : 'Filter'"></span>
+    </button>
+    <label class="inline-flex items-center gap-xs">
+      <span class="font-label text-label-md text-on-surface-variant whitespace-nowrap">Sort by</span>
+      <select @change="ltSortBy($event.target.value)" aria-label="Sort by"
+              class="bg-surface-container-lowest border border-outline-variant rounded-full py-xs pl-md pr-2xl min-h-9 text-body-sm focus:border-primary focus:ring-0">
+        <template x-for="s in lt.sorts" :key="s.key"><option :value="s.key" x-text="s.label" :selected="s.key === lt.sort"></option></template>
+      </select>
+    </label>
+    <button type="button" @click="ltFlip()" :title="'Sorted ' + ltDirLabel() + '. Tap to flip.'"
+            class="bg-surface-container-lowest border border-outline-variant rounded-full pl-sm pr-md py-xs min-h-9 inline-flex items-center gap-xs font-label text-label-md hover:border-primary">
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true" x-text="lt.dir === 'asc' ? 'arrow_upward' : 'arrow_downward'"></span>
+      <span x-text="ltDirLabel()"></span>
+    </button>
+    <template x-for="c in ltChips()" :key="c.key">
+      <button type="button" @click="ltSet(c.key, '')" :aria-label="'Remove filter ' + c.text"
+              class="bg-secondary-container text-on-secondary-container rounded-full pl-md pr-sm py-xs min-h-9 inline-flex items-center gap-xs font-label text-label-md">
+        <span x-text="c.text"></span><span class="material-symbols-outlined text-[16px]" aria-hidden="true">close</span>
+      </button>
+    </template>
+  </div>
+  <div x-show="lt.open" x-cloak class="bg-surface-container-lowest border border-outline-variant rounded-xl p-lg flex flex-col gap-md">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-md">
+      <template x-for="f in lt.filters" :key="f.key">
+        <label class="flex flex-col gap-xs">
+          <span class="font-label text-label-md text-on-surface-variant" x-text="f.label"></span>
+          <select @change="ltSet(f.key, $event.target.value)" class="field py-sm">
+            <option value="" :selected="lt.vals[f.key] == null">Any</option>
+            <template x-for="o in ltOptions(f)" :key="o.value">
+              <option :value="o.value" :selected="lt.vals[f.key] === o.value" x-text="o.label + ' (' + o.n + ')'"></option>
+            </template>
+          </select>
+        </label>
+      </template>
+    </div>
+    <div class="flex items-center gap-md">
+      <button type="button" @click="ltClear()" x-show="ltCount()" class="font-label text-label-md text-primary underline underline-offset-4 min-h-10">Clear filters</button>
+      <button type="button" @click="lt.open = false" class="ml-auto bg-primary text-on-primary rounded-full px-lg py-xs min-h-10 font-label text-label-md">Done</button>
+    </div>
+  </div>
+</div>

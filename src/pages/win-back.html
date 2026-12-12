@@ -6,17 +6,34 @@
     <p class="text-body-sm text-on-surface-variant" x-text="'Customers who haven\'t ordered in ' + days + '+ days.'"></p>
   </header>
 
+  <div class="flex flex-col gap-md">
+    <div role="group" aria-label="Choose a view" class="self-start inline-flex bg-surface-container-low border border-outline-variant rounded-full p-xs">
+      <template x-for="v in views" :key="v.key">
+        <button type="button" @click="setView(v.key)" :aria-pressed="view === v.key"
+                :class="view === v.key ? 'bg-primary text-on-primary' : 'text-on-surface-variant hover:text-on-surface'"
+                class="rounded-full px-md py-xs min-h-9 inline-flex items-center gap-xs">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true" x-text="v.icon"></span>
+          <span class="font-label text-label-md" x-text="v.label"></span>
+        </button>
+      </template>
+    </div>
+    <!--#include list-tools-->
+  </div>
+
   <template x-if="error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" x-text="error"></p></template>
 
-  <section class="grid grid-cols-1 lg:grid-cols-2 gap-lg items-start">
-    <template x-for="(c, i) in items" :key="c.id">
-      <article :class="tint(i).card" class="border rounded-xl p-xl flex flex-col gap-md">
+  <section x-show="view === 'cards'" class="grid grid-cols-1 lg:grid-cols-2 gap-lg items-start">
+    <template x-for="c in ltApply(items)" :key="c.id">
+      <article class="bg-surface-container-lowest border border-outline-variant rounded-xl p-xl flex flex-col gap-md">
         <div class="flex items-start justify-between gap-md">
           <a :href="'/customer?id=' + c.id" class="flex items-center gap-md min-w-0 hover:opacity-80">
-            <span :class="avatarCls(c)" class="w-10 h-10 rounded-full flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(c))"></span>
+            <span :class="avatarCls(c)" class="w-10 h-10 rounded-full flex items-center justify-center font-title text-title-md shrink-0 overflow-hidden">
+              <template x-if="c.photo_url"><img :src="c.photo_url" alt="" loading="lazy" class="w-full h-full object-cover"></template>
+              <span x-show="!c.photo_url" x-text="initials(fullName(c))"></span>
+            </span>
             <span class="min-w-0">
               <span class="block font-title text-title-lg truncate" x-text="shortName(c)"></span>
-              <span class="block text-body-sm text-on-surface-variant" x-text="'Last order ' + fmtDate(c.last_order_on) + (c.last_items ? ' · ' + c.last_items : '')"></span>
+              <span class="block text-body-sm text-on-surface-variant" x-text="'Last order ' + fmtDate(c.last_order_on) + (c.last_items ? ' · ' + itemTitles(c.last_items) : '')"></span>
             </span>
           </a>
           <span class="font-label text-label-md bg-amber-container text-on-amber-container rounded-full px-md py-xs tabular-nums shrink-0" x-text="c.days + ' days'"></span>
@@ -26,13 +43,46 @@
           <textarea x-model="c.message" rows="3" class="field"></textarea>
         </label>
         <div class="flex flex-wrap gap-sm">
-          <button type="button" @click="copyText(c.message)" :class="tint(i).button" class="rounded-full px-lg py-sm min-h-10 font-label text-label-md">Copy Message</button>
-          <a x-show="c.phone" :href="smsLink(c.phone, c.message)" class="bg-surface-container-lowest border border-outline-variant rounded-full px-lg py-sm min-h-10 font-label text-label-md inline-flex items-center gap-xs hover:border-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">sms</span>Text</a>
-          <a x-show="messengerHref(c.messenger_url)" :href="messengerHref(c.messenger_url)" target="_blank" rel="noopener" @click="copyText(c.message, 'Copied. Paste it into Messenger.')" class="bg-surface-container-lowest border border-outline-variant rounded-full px-lg py-sm min-h-10 font-label text-label-md inline-flex items-center gap-xs hover:border-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">forum</span>Open Messenger</a>
-          <button type="button" @click="done(c)" class="bg-teal-container text-on-teal-container rounded-full px-lg py-sm min-h-10 font-label text-label-md">Mark Done</button>
+          <template x-for="(r, k) in reachLinks(c, c.message)" :key="r.kind">
+                <a :href="r.href" @click="reachTap(r, c.message); c.sent = true" :target="r.kind === 'fb' ? '_blank' : null" rel="noopener"
+                   :class="k === 0 ? 'bg-primary text-on-primary hover:opacity-90' : 'bg-surface-container-lowest border border-outline-variant hover:border-primary'"
+                   class="rounded-full px-lg py-sm min-h-10 font-label text-label-md inline-flex items-center gap-xs">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true" x-text="r.icon"></span><span x-text="r.label"></span></a>
+              </template>
+          <button x-show="!reachLinks(c, '').length" type="button" @click="copyText(c.message)" class="bg-primary text-on-primary rounded-full px-lg py-sm min-h-10 font-label text-label-md">Copy Message</button>
+          <button type="button" @click="done(c)" :class="c.sent ? 'bg-teal text-on-teal border-teal' : 'bg-surface-container border-outline-variant hover:border-primary'"
+                  class="border rounded-full px-lg py-sm min-h-10 font-label text-label-md" x-text="c.sent ? 'Sent it? Mark Done' : 'Mark Done'"></button>
           <button type="button" @click="done(c, true)" class="text-on-surface-variant px-sm py-sm min-h-10 font-label text-label-md hover:text-on-surface">Not now</button>
         </div>
       </article>
+    </template>
+  </section>
+
+  <section x-show="view === 'list' && items.length" x-cloak class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+    <div class="hidden lg:grid grid-cols-[minmax(0,1.4fr)_110px_minmax(0,2fr)_90px_minmax(0,1.4fr)] gap-md px-xl py-sm bg-surface-container-low border-b border-outline-variant font-label text-label-md text-on-surface-variant">
+      <span>Customer</span><span>Last order</span><span>Last items</span><span>Away</span><span>Send</span>
+    </div>
+    <template x-for="c in ltApply(items)" :key="c.id">
+      <div class="grid grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1.4fr)_110px_minmax(0,2fr)_90px_minmax(0,1.4fr)] items-center gap-sm lg:gap-md px-lg lg:px-xl py-md border-b border-outline-variant last:border-b-0">
+        <a :href="'/customer?id=' + c.id" class="flex items-center gap-md min-w-0 hover:opacity-80">
+          <span :class="avatarCls(c)" class="w-9 h-9 rounded-full flex items-center justify-center font-label text-label-md shrink-0 overflow-hidden">
+            <template x-if="c.photo_url"><img :src="c.photo_url" alt="" loading="lazy" class="w-full h-full object-cover"></template>
+            <span x-show="!c.photo_url" x-text="initials(fullName(c))"></span>
+          </span>
+          <span class="font-title text-title-md truncate" x-text="fullName(c)"></span>
+        </a>
+        <span class="hidden lg:block text-body-sm tabular-nums" x-text="fmtDate(c.last_order_on)"></span>
+        <span class="hidden lg:block text-body-sm text-on-surface-variant truncate" x-text="itemTitles(c.last_items) || '-'"></span>
+        <span><span class="font-label text-label-md bg-amber-container text-on-amber-container rounded-full px-md py-xs tabular-nums whitespace-nowrap" x-text="c.days + ' days'"></span></span>
+        <span class="col-span-2 lg:col-span-1 flex flex-wrap gap-xs">
+          <template x-for="r in reachLinks(c, c.message)" :key="r.kind">
+            <a :href="r.href" @click="reachTap(r, c.message); c.sent = true" :target="r.kind === 'fb' ? '_blank' : null" rel="noopener" :title="r.label" :aria-label="r.label"
+               class="w-10 h-10 rounded-full bg-surface-container-low border border-outline-variant hover:border-primary inline-flex items-center justify-center">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true" x-text="r.icon"></span></a>
+          </template>
+          <button type="button" @click="done(c)" :class="c.sent ? 'bg-teal text-on-teal' : 'bg-surface-container border border-outline-variant hover:border-primary'" class="rounded-full px-md min-h-10 font-label text-label-md">Done</button>
+        </span>
+      </div>
     </template>
   </section>
 
@@ -47,6 +97,24 @@
   function winBackPage() {
     return {
       items: [], days: 90, loaded: false, error: "",
+      views: [{ key: "cards", label: "Cards", icon: "grid_view" }, { key: "list", label: "List", icon: "view_list" }],
+      view: savedView("win-back", ["cards", "list"], "cards"),
+      setView(v) { this.view = v; rememberView("win-back", v); },
+      ...listTools("win-back", {
+        filters: [
+          { key: "away", label: "Time away", options: [["3", "3 to 6 months"], ["6", "6 to 12 months"], ["12", "1 to 2 years"], ["24", "Over 2 years"]],
+            get: (c) => (c.days < 182 ? "3" : c.days < 365 ? "6" : c.days < 730 ? "12" : "24") },
+          LT.reach,
+          LT.month("last_order_on", "Last order month"),
+        ],
+        sorts: [
+          { key: "days", label: "Time away", type: "number", dir: "asc", get: (c) => c.days },
+          { key: "name", label: "Name", type: "text", dir: "asc", get: (c) => fullName(c).toLowerCase() },
+          { key: "last_items", label: "Last items", type: "text", dir: "asc", get: (c) => itemTitles(c.last_items).toLowerCase() },
+        ],
+        sort: "days", dir: "asc",
+      }),
+      ltItems() { return this.items; },
       async load() {
         try { const d = await api("/win-back"); this.items = d.items; this.days = d.winBackDays; this.error = ""; }
         catch (e) { this.error = e.message; }

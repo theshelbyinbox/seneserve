@@ -37,14 +37,9 @@
           </button>
         </template>
       </div>
-      <label x-show="view !== 'board'" x-cloak class="flex items-center gap-xs">
-        <span class="font-label text-label-md text-on-surface-variant whitespace-nowrap">Sort by</span>
-        <select x-model="sort" @change="rememberSort('customers', sort)"
-                class="bg-surface-container-lowest border border-outline-variant rounded-full py-xs pl-md pr-2xl min-h-9 text-body-sm focus:border-primary focus:ring-0">
-          <template x-for="o in sorts" :key="o.key"><option :value="o.key" x-text="o.label" :selected="o.key === sort"></option></template>
-        </select>
-      </label>
+
     </div>
+    <!--#include list-tools-->
     <div class="flex gap-sm overflow-x-auto -mx-lg px-lg lg:mx-0 lg:px-0 lg:flex-wrap pb-xs" role="group" aria-label="Filter customers">
       <template x-for="f in filters" :key="f.key">
         <button type="button" @click="filter = f.key; load()" :aria-pressed="filter === f.key"
@@ -62,7 +57,7 @@
 
   <!-- Cards -->
   <section x-show="view === 'cards'" aria-label="Customer directory" class="grid grid-cols-1 lg:grid-cols-2 gap-md items-stretch">
-    <template x-for="c in sorted()" :key="c.id">
+    <template x-for="c in ltApply(customers)" :key="c.id">
       <a :href="'/customer?id=' + c.id"
          class="bg-surface-container-lowest border border-outline-variant rounded-xl p-lg lg:p-xl flex items-center justify-between gap-md hover:border-primary">
         <span class="flex items-center gap-md min-w-0">
@@ -77,7 +72,7 @@
         </span>
         <span class="flex flex-col items-end gap-xs shrink-0">
           <span class="font-label text-label-md rounded-full px-md py-xs whitespace-nowrap" :class="status(c).cls" x-text="status(c).label"></span>
-          <span x-show="!c.club_ready && c.last_order_on" class="text-body-sm text-on-surface-variant tabular-nums whitespace-nowrap"
+          <span x-show="REWARDS_ON && !c.club_ready && c.last_order_on" class="text-body-sm text-on-surface-variant tabular-nums whitespace-nowrap"
                 x-text="Math.min(c.club_items, clubNeeded) + ' of ' + clubNeeded + ' to 30%'"></span>
         </span>
       </a>
@@ -88,9 +83,9 @@
   <section x-show="view === 'list' && customers.length" x-cloak aria-label="Customer list"
            class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
     <div class="hidden lg:grid grid-cols-[minmax(0,2fr)_100px_minmax(0,2fr)_90px_120px] gap-md px-xl py-sm bg-surface-container-low border-b border-outline-variant font-label text-label-md text-on-surface-variant">
-      <span>Customer</span><span>Last order</span><span>Last item</span><span>30% Club</span><span>Status</span>
+      <span>Customer</span><span>Last order</span><span>Last item</span><span>Birthday</span><span>Status</span>
     </div>
-    <template x-for="c in sorted()" :key="c.id">
+    <template x-for="c in ltApply(customers)" :key="c.id">
       <a :href="'/customer?id=' + c.id"
          class="grid grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,2fr)_100px_minmax(0,2fr)_90px_120px] items-center gap-md px-lg lg:px-xl py-md border-b border-outline-variant last:border-b-0 hover:bg-surface-container-low">
         <span class="flex items-center gap-md min-w-0">
@@ -105,7 +100,7 @@
         </span>
         <span class="hidden lg:block text-body-sm tabular-nums" x-text="c.last_order_on ? fmtDate(c.last_order_on) : '-'"></span>
         <span class="hidden lg:block text-body-sm text-on-surface-variant truncate" x-text="c.last_item || '-'"></span>
-        <span class="hidden lg:block text-body-sm tabular-nums" x-text="c.club_ready ? 'Ready' : Math.min(c.club_items, clubNeeded) + ' of ' + clubNeeded"></span>
+        <span class="hidden lg:block text-body-sm tabular-nums" x-text="REWARDS_ON ? (c.club_ready ? 'Ready' : Math.min(c.club_items, clubNeeded) + ' of ' + clubNeeded) : (c.birthday ? fmtBirthday(c.birthday) : '-')"></span>
         <span><span class="font-label text-label-md rounded-full px-md py-xs whitespace-nowrap" :class="status(c).cls" x-text="status(c).label"></span></span>
       </a>
     </template>
@@ -157,14 +152,6 @@
     quiet: { key: "quiet", label: "Quiet lately", cls: "bg-amber-container text-on-amber-container" },
     none: { key: "none", label: "No orders yet", cls: "bg-surface-container text-on-surface-variant" },
   };
-  const CUSTOMER_SORTS = [
-    { key: "recent", label: "Most recent order" },
-    { key: "club", label: "Closest to 30%" },
-    { key: "name", label: "Name, A to Z" },
-    { key: "name_desc", label: "Name, Z to A" },
-    { key: "longest", label: "Longest since an order" },
-    { key: "status", label: "Status" },
-  ];
   function customersPage() {
     return {
       q: "", filter: query("filter") || "all", customers: [], total: 0, clubNeeded: 10, quietSince: "", loaded: false, error: "",
@@ -174,13 +161,33 @@
         { key: "board", label: "Board", icon: "view_kanban" },
       ],
       view: savedView("customers", ["cards", "list", "board"], "cards"),
-      sorts: CUSTOMER_SORTS,
-      sort: savedSort("customers", CUSTOMER_SORTS.map((s) => s.key), "recent"),
+      ...listTools("customers", {
+        filters: [
+          { key: "status", label: "Status", options: () => Object.values(CUSTOMER_STATUS).filter((s) => REWARDS_ON || s.key !== "club_ready").map((s) => [s.key, s.label]),
+            get(c) { return this.status(c).key; } },
+          LT.since("last_order_on", "Last order"),
+          { key: "birthday", label: "Birthday month", options: [...MONTHS.map((m, i) => [String(i + 1).padStart(2, "0"), m]), ["none", "Not added"]],
+            get: (c) => (c.birthday ? c.birthday.slice(0, 2) : "none") },
+          LT.reach,
+          { key: "photo", label: "Photo", options: [["yes", "Has a photo"], ["no", "No photo yet"]], get: (c) => (c.photo_url ? "yes" : "no") },
+          LT.since("customer_since", "Customer since"),
+        ],
+        sorts: [
+          { key: "name", label: "Name", type: "text", dir: "asc", get: (c) => fullName(c).toLowerCase() },
+          { key: "last_order_on", label: "Last order", type: "date", dir: "desc", get: (c) => c.last_order_on },
+          { key: "last_item", label: "Last item", type: "text", dir: "asc", get: (c) => (c.last_item ? bundle(c.last_item).title : "") },
+          ...(REWARDS_ON ? [{ key: "club", label: "Closest to 30%", type: "number", dir: "desc", get: (c) => c.club_ready * 1000 + c.club_items }] : []),
+          { key: "birthday", label: "Birthday", type: "text", dir: "asc", get: (c) => c.birthday },
+          { key: "customer_since", label: "Customer since", type: "date", dir: "desc", get: (c) => c.customer_since },
+        ],
+        sort: "last_order_on", dir: "desc",
+      }),
+      ltItems() { return this.customers; },
       more: {},
       setView(v) { this.view = v; rememberView("customers", v); },
       // One tag per card, most useful first. The color lives in the tag, so the cards stay calm.
       status(c) {
-        if (c.club_ready) return CUSTOMER_STATUS.club_ready;
+        if (REWARDS_ON && c.club_ready) return CUSTOMER_STATUS.club_ready;
         if (c.follow_up_due) return CUSTOMER_STATUS.follow_up;
         if (!c.last_order_on) return CUSTOMER_STATUS.none;
         if (this.quietSince && c.last_order_on < this.quietSince) return CUSTOMER_STATUS.quiet;
@@ -190,33 +197,18 @@
         return c.last_order_on ? fmtDate(c.last_order_on) + (c.last_item ? " · " + bundle(c.last_item).title : "") : (c.favorites || c.phone || c.email || "Add her favorites anytime");
       },
       listSubline(c) {
-        if (this.sort === "club") return c.club_ready ? "30% ready" : Math.min(c.club_items, this.clubNeeded) + " of " + this.clubNeeded + " to 30%";
+        if (REWARDS_ON && this.lt.sort === "club") return c.club_ready ? "30% ready" : Math.min(c.club_items, this.clubNeeded) + " of " + this.clubNeeded + " to 30%";
         return c.last_order_on ? "Last order " + fmtDate(c.last_order_on) : "No orders yet";
       },
-      sorted() {
-        const name = (c) => fullName(c).toLowerCase();
-        const byName = (a, b) => name(a).localeCompare(name(b));
-        const order = Object.keys(CUSTOMER_STATUS);
-        const cmp = {
-          name: byName,
-          name_desc: (a, b) => byName(b, a),
-          recent: (a, b) => (b.last_order_on || "").localeCompare(a.last_order_on || "") || byName(a, b),
-          longest: (a, b) => (a.last_order_on || "9999").localeCompare(b.last_order_on || "9999") || byName(a, b),
-          club: (a, b) => (b.club_ready - a.club_ready) || (b.club_items - a.club_items) || byName(a, b),
-          status: (a, b) => (order.indexOf(this.status(a).key) - order.indexOf(this.status(b).key)) || byName(a, b),
-        }[this.sort] || byName;
-        return [...this.customers].sort(cmp);
-      },
       board() {
-        const cols = Object.values(CUSTOMER_STATUS).map((s) => ({ ...s, items: [], shown: 25 + (this.more[s.key] || 0) }));
-        for (const c of this.customers) cols.find((x) => x.key === this.status(c).key).items.push(c);
-        for (const col of cols) col.items.sort((a, b) => (b.last_order_on || "").localeCompare(a.last_order_on || ""));
+        const cols = Object.values(CUSTOMER_STATUS).filter((s) => REWARDS_ON || s.key !== "club_ready").map((s) => ({ ...s, items: [], shown: 25 + (this.more[s.key] || 0) }));
+        for (const c of this.ltApply(this.customers)) cols.find((x) => x.key === this.status(c).key).items.push(c);
         return cols;
       },
       filters: [
         { key: "all", label: "All", cls: "bg-surface-container-low text-on-surface border-outline-variant" },
         { key: "follow_up", label: "Needs a follow-up", cls: "bg-sky-container text-on-sky-container border-sky/25" },
-        { key: "club_ready", label: "30% ready", cls: "bg-teal-container text-on-teal-container border-teal/25" },
+        ...(REWARDS_ON ? [{ key: "club_ready", label: "30% ready", cls: "bg-teal-container text-on-teal-container border-teal/25" }] : []),
         { key: "birthday", label: "Birthday this month", cls: "bg-pink-container text-on-pink-container border-pink/25" },
         { key: "win_back", label: "Haven't ordered in a while", cls: "bg-amber-container text-on-amber-container border-amber/25" },
       ],

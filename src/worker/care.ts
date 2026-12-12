@@ -21,7 +21,7 @@ const PRODUCT_SQL = `COALESCE(
      AND NOT ${notConsumableSql("oi.name")} ORDER BY oi.rowid LIMIT 1))`;
 
 const FOLLOW_UP_COLUMNS = `f.id, f.kind, f.due_on, f.status, f.done_at, f.note, f.order_id,
-  c.id AS customer_id, c.first_name, c.last_name, c.phone, c.messenger_url, ${PRODUCT_SQL} AS product`;
+  c.id AS customer_id, c.first_name, c.last_name, c.phone, c.email, c.messenger_url, c.photo_url, ${PRODUCT_SQL} AS product`;
 
 function tabWhere(tab: string) {
   switch (tab) {
@@ -159,7 +159,7 @@ async function winBackList(ctx: Ctx, today: string, winBackDays: number, limit: 
   const templates = await loadTemplates(ctx);
   const cutoff = addDays(today, -winBackDays);
   const rows = await ctx.db.all<Record<string, string | number | null>>(
-    `SELECT c.id, c.first_name, c.last_name, c.phone, c.messenger_url, x.last_order_on,
+    `SELECT c.id, c.first_name, c.last_name, c.phone, c.email, c.messenger_url, c.photo_url, x.last_order_on,
             (SELECT group_concat(name, ' + ') FROM (SELECT oi.name FROM order_items oi JOIN orders o ON o.id = oi.order_id
                WHERE o.distributor_id = ?1 AND o.customer_id = c.id AND o.sold_on = x.last_order_on ORDER BY oi.rowid LIMIT 3)) AS last_items
        FROM customers c
@@ -240,8 +240,8 @@ route("GET", "/api/today", async (ctx) => {
         GROUP BY lower(oi.name) ORDER BY qty DESC, oi.name LIMIT 3`,
       month,
     ),
-    ctx.db.all<{ id: string; first_name: string; last_name: string | null; birthday: string }>(
-      `SELECT id, first_name, last_name, birthday FROM customers
+    ctx.db.all<{ id: string; first_name: string; last_name: string | null; birthday: string; photo_url: string | null }>(
+      `SELECT id, first_name, last_name, birthday, photo_url FROM customers
         WHERE distributor_id = ?1 AND archived_at IS NULL AND birthday IS NOT NULL
           AND (birthday BETWEEN substr(?2, 6, 5) AND substr(?3, 6, 5)
                OR (substr(?3, 6, 5) < substr(?2, 6, 5) AND (birthday >= substr(?2, 6, 5) OR birthday <= substr(?3, 6, 5))))
