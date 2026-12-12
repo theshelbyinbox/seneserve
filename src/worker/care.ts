@@ -250,11 +250,70 @@ route("GET", "/api/today", async (ctx) => {
     ),
     ctx.db.all(
       `SELECT o.id, o.total_cents, o.sold_on, o.invoiced_at, o.ordered_senegence_at, o.shipped_at, o.delivered_at,
-              c.id AS customer_id, c.first_name, c.last_name,
+              c.id AS customer_id, c.first_name, c.last_name, c.photo_url,
               (SELECT group_concat(oi.name, ' + ') FROM order_items oi WHERE oi.distributor_id = ?1 AND oi.order_id = o.id) AS items
          FROM orders o LEFT JOIN customers c ON c.id = o.customer_id AND c.distributor_id = ?1
-        WHERE o.distributor_id = ?1 ORDER BY o.sold_on DESC, o.number DESC LIMIT 3`,
+        WHERE o.distributor_id = ?1 ORDER BY o.sold_on DESC, o.number DESC LIMIT 5`,
     ),
   ]);
   return json({ today: s.today, counts, followUps: top, rewards, glance, top: topSellers, birthdays, recent });
+});
+
+// The day `months` calendar months before `day`, kept inside that month (Mar 31 less 1 month = Feb 28).
+function monthsBack(day: string, months: number): string {
+  const [y, m, d] = day.split("-").map(Number);
+  const first = new Date(Date.UTC(y, m - 1 - months, 1));
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  return `${first.toISOString().slice(0, 7)}-${String(Math.min(d, last)).padStart(2, "0")}`;
+}
+
+// GET /api/glance?months=1|3|6|12  how the last few months went, for the Today page.
+// months=1 is this month so far; 3 is this month plus the two before it, and so on.
+// Each is compared with the same stretch just before it.
+route("GET", "/api/glance", async (ctx) => {
+  const s = await loadSettings(ctx);
+  const months = [1, 3, 6, 12].includes(Number(ctx.url.searchParams.get("months"))) ? Number(ctx.url.searchParams.get("months")) : 1;
+  const from = monthsBack(s.today, months - 1).slice(0, 7) + "-01";
+  const to = s.today;
+  const prevFrom = monthsBack(from, months);
+  const prevTo = monthsBack(to, months);
+  const sale = "o.distributor_id = ?1 AND o.source != 'senegence_web' AND o.sold_on BETWEEN ?2 AND ?3";
+  const [sums, prev, biggest, topProducts, topCustomers] = await Promise.all([
+    ctx.db.first<{ orders: number; sales: number; buyers: number; came_back: number; new_faces: number }>(
+      `SELECT COUNT(*) AS orders, COALESCE(SUM(o.total_cents), 0) AS sales, COUNT(DISTINCT o.customer_id) AS buyers,
+              (SELECT COUNT(DISTINCT o2.customer_id) FROM orders o2 WHERE o2.distributor_id = ?1 AND o2.source != 'senegence_web'
+                  AND o2.sold_on BETWEEN ?2 AND ?3 AND EXISTS (SELECT 1 FROM orders o3 WHERE o3.distributor_id = ?1
+                  AND o3.customer_id = o2.customer_id AND o3.sold_on < ?2)) AS came_back,
+              (SELECT COUNT(*) FROM customers WHERE distributor_id = ?1 AND archived_at IS NULL
+                  AND substr(COALESCE(customer_since, created_at), 1, 10) BETWEEN ?2 AND ?3) AS new_faces
+         FROM orders o WHERE ${sale}`,
+      from, to,
+    ),
+    ctx.db.first<{ sales: number; orders: number }>(
+      `SELECT COALESCE(SUM(o.total_cents), 0) AS sales, COUNT(*) AS orders FROM orders o WHERE ${sale}`, prevFrom, prevTo,
+    ),
+    ctx.db.first(
+      `SELECT o.id, o.number, o.total_cents, o.sold_on, c.id AS customer_id, c.first_name, c.last_name, c.photo_url
+         FROM orders o LEFT JOIN customers c ON c.id = o.customer_id AND c.distributor_id = ?1
+        WHERE ${sale} ORDER BY o.total_cents DESC, o.sold_on DESC LIMIT 1`,
+      from, to,
+    ),
+    ctx.db.all<{ name: string; qty: number; cents: number }>(
+      `SELECT oi.name, SUM(oi.quantity) AS qty, SUM(oi.quantity * oi.unit_price_cents - oi.discount_cents) AS cents
+         FROM order_items oi JOIN orders o ON o.id = oi.order_id AND o.distributor_id = ?1
+        WHERE oi.distributor_id = ?1 AND ${sale} AND NOT ${notConsumableSql("oi.name")}
+        GROUP BY lower(oi.name) ORDER BY qty DESC, cents DESC, oi.name LIMIT 5`,
+      from, to,
+    ),
+    months > 1
+      ? ctx.db.all(
+          `SELECT c.id, c.first_name, c.last_name, c.photo_url, COUNT(*) AS orders, SUM(o.total_cents) AS cents
+             FROM orders o JOIN customers c ON c.id = o.customer_id AND c.distributor_id = ?1
+            WHERE ${sale} GROUP BY c.id ORDER BY cents DESC, orders DESC LIMIT 3`,
+          from, to,
+        )
+      : Promise.resolve([]),
+  ]);
+  return json({ months, from, to, prevFrom, prevTo, ...(sums ?? { orders: 0, sales: 0, buyers: 0, came_back: 0, new_faces: 0 }),
+    prev_sales: prev?.sales ?? 0, prev_orders: prev?.orders ?? 0, biggest: biggest ?? null, products: topProducts, customers: topCustomers });
 });
