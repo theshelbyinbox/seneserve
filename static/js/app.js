@@ -1,4 +1,10 @@
 // Shared helpers for every SeneServe page. Alpine.js runs the interactivity.
+
+/**
+ * Rewards (the 30% Club and Gifts & Boxes) are tucked away for now. Everything still runs behind the scenes;
+ * set this to true to bring the menu item's pages, cards and tags back into view.
+ */
+window.REWARDS_ON = false;
 window.api = async function api(path, options = {}) {
   let res;
   try {
@@ -411,3 +417,146 @@ window.shiftDays = (iso, n) => { const d = dayFrom(iso); d.setDate(d.getDate() +
 /** Weeks start on Monday, so a whole working week (and its weekend) sits together. */
 window.WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 window.weekdayIndex = (iso) => (dayFrom(iso).getDay() + 6) % 7;
+
+/**
+ * Facebook or Messenger link -> a link that opens Messenger straight to her chat.
+ * facebook.com/jane.doe and m.me/jane.doe both become https://m.me/jane.doe.
+ */
+window.fbLink = (m) => {
+  const s = String(m || "").trim();
+  if (!/^https?:\/\//i.test(s)) return "";
+  try {
+    const u = new URL(s);
+    const host = u.hostname.replace(/^www\.|^m\.|^web\./, "");
+    if (host === "m.me") return u.href;
+    if (host === "facebook.com" || host === "messenger.com") {
+      const id = u.searchParams.get("id");
+      if (id) return `https://m.me/${id}`;
+      const parts = u.pathname.split("/").filter(Boolean);
+      const name = parts[0] === "messages" && parts[1] === "t" ? parts[2] : parts[0] === "t" ? parts[1] : parts[0];
+      if (name && !["profile.php", "groups", "pages", "people"].includes(name)) return `https://m.me/${name}`;
+    }
+    return u.href;
+  } catch { return ""; }
+};
+window.mailLink = (email, body, subject) =>
+  email ? `mailto:${email}?subject=${encodeURIComponent(subject || "")}&body=${encodeURIComponent(body || "")}` : "";
+
+/**
+ * The ways to send her a note, from what's on her card: Text, Email, Messenger. Each opens that app to her with
+ * the message already in it (Messenger can't be filled in by other apps, so its button copies the note first).
+ * c needs first_name, phone, email, messenger_url.
+ */
+window.reachLinks = (c, message) => {
+  if (!c) return [];
+  const first = c.first_name || "her";
+  const out = [];
+  if (c.phone) out.push({ kind: "text", label: `Text ${first}`, icon: "sms", href: smsLink(c.phone, message) });
+  if (c.email) out.push({ kind: "email", label: `Email ${first}`, icon: "mail", href: mailLink(c.email, message, `Hi ${first}!`) });
+  const fb = fbLink(c.messenger_url);
+  if (fb) out.push({ kind: "fb", label: `Message ${first} on FB`, icon: "forum", href: fb, copy: true });
+  return out;
+};
+/** Runs when she taps one of those buttons. */
+window.reachTap = (link, message) => {
+  if (link.copy && message) copyText(message, "Message copied. In Messenger, tap the message box, then Paste.");
+};
+
+/**
+ * Filter and sort for any list, the same way on every page, remembered on this device.
+ * Spread it into a page: { ...listTools("orders", { filters: [...], sorts: [...], sort: "sold", dir: "desc" }) }
+ * filters: { key, label, get(item) -> "value" or ["values"], options: [[value, label]] or (items) => [[value, label]] }
+ * sorts:   { key, label, get(item) -> value, type: "text" | "date" | "number" | "order", dir }
+ * Every filter can be sorted by too: a filter without its own sort sorts in its option order.
+ * The page gives ltItems() (the full list), and lists ltApply(items).
+ */
+window.listTools = (page, cfg) => {
+  const storeKey = `seneserve-list-${page}`;
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(storeKey) || "{}") || {}; } catch {}
+  const filters = cfg.filters || [];
+  const sorts = [...(cfg.sorts || [])];
+  for (const f of filters) {
+    if (sorts.some((s) => s.key === f.key)) continue;
+    sorts.push({ key: f.key, label: f.label, type: "order", dir: "asc", fromFilter: f });
+  }
+  const sortKeys = sorts.map((s) => s.key);
+  const vals = {};
+  for (const f of filters) if (saved.vals && saved.vals[f.key] != null && saved.vals[f.key] !== "") vals[f.key] = String(saved.vals[f.key]);
+  const sort = sortKeys.includes(saved.sort) ? saved.sort : cfg.sort || sortKeys[0];
+  const s0 = sorts.find((s) => s.key === sort);
+  return {
+    lt: { page, filters, sorts, vals, sort, dir: saved.dir === "asc" || saved.dir === "desc" ? saved.dir : (s0 && s0.dir) || "asc", open: false },
+    ltSave() { try { localStorage.setItem(storeKey, JSON.stringify({ vals: this.lt.vals, sort: this.lt.sort, dir: this.lt.dir })); } catch {} },
+    ltValues(f, item) { const v = f.get.call(this, item); return (Array.isArray(v) ? v : [v]).filter((x) => x != null && x !== "").map(String); },
+    ltOptions(f) {
+      const items = this.ltItems ? this.ltItems() : [];
+      let opts = typeof f.options === "function" ? f.options.call(this, items) : f.options;
+      if (!opts) {
+        const seen = new Set();
+        for (const it of items) for (const v of this.ltValues(f, it)) seen.add(v);
+        opts = [...seen].sort((a, b) => a.localeCompare(b)).map((v) => [v, v]);
+      }
+      return opts.map(([value, label]) => ({ value: String(value), label, n: items.filter((it) => this.ltValues(f, it).includes(String(value))).length }));
+    },
+    ltSet(key, value) { if (value === "" || value == null) delete this.lt.vals[key]; else this.lt.vals[key] = String(value); this.lt.vals = { ...this.lt.vals }; this.ltSave(); },
+    ltClear() { this.lt.vals = {}; this.ltSave(); },
+    ltCount() { return Object.keys(this.lt.vals).length; },
+    ltChips() {
+      return this.lt.filters.filter((f) => this.lt.vals[f.key] != null).map((f) => {
+        const o = this.ltOptions(f).find((x) => x.value === this.lt.vals[f.key]);
+        return { key: f.key, text: `${f.label}: ${o ? o.label : this.lt.vals[f.key]}` };
+      });
+    },
+    ltSort() { return this.lt.sorts.find((s) => s.key === this.lt.sort) || this.lt.sorts[0]; },
+    ltSortBy(key) { this.lt.sort = key; const s = this.ltSort(); this.lt.dir = (s && s.dir) || "asc"; this.ltSave(); },
+    ltFlip() { this.lt.dir = this.lt.dir === "asc" ? "desc" : "asc"; this.ltSave(); },
+    ltDirLabel() {
+      const t = (this.ltSort() || {}).type, asc = this.lt.dir === "asc";
+      if (t === "date") return asc ? "Oldest first" : "Newest first";
+      if (t === "number") return asc ? "Low to high" : "High to low";
+      if (t === "text") return asc ? "A to Z" : "Z to A";
+      return asc ? "In order" : "Reversed";
+    },
+    /** The list with her filters and sort applied. Empty values always go last. */
+    ltApply(items) {
+      const active = this.lt.filters.filter((f) => this.lt.vals[f.key] != null);
+      let out = active.length ? items.filter((it) => active.every((f) => this.ltValues(f, it).includes(this.lt.vals[f.key]))) : [...items];
+      const s = this.ltSort();
+      if (!s) return out;
+      let get = s.get;
+      if (s.fromFilter) {
+        const order = this.ltOptions(s.fromFilter).map((o) => o.value);
+        get = (it) => { const v = this.ltValues(s.fromFilter, it)[0]; const i = order.indexOf(v); return v == null ? null : i < 0 ? order.length : i; };
+      }
+      const sign = this.lt.dir === "desc" ? -1 : 1;
+      const keyed = out.map((it, i) => ({ it, i, v: get.call(this, it) }));
+      const empty = (v) => v == null || v === "" || (typeof v === "number" && Number.isNaN(v));
+      keyed.sort((a, b) => {
+        if (empty(a.v) || empty(b.v)) return empty(a.v) === empty(b.v) ? a.i - b.i : empty(a.v) ? 1 : -1;
+        const c = typeof a.v === "number" && typeof b.v === "number" ? a.v - b.v : String(a.v).localeCompare(String(b.v), undefined, { numeric: true, sensitivity: "base" });
+        return c * sign || a.i - b.i;
+      });
+      return keyed.map((k) => k.it);
+    },
+  };
+};
+
+/** Shared filter pieces. */
+window.LT = {
+  reach: { key: "reach", label: "Can reach her by", options: [["text", "Text"], ["email", "Email"], ["fb", "Facebook"], ["none", "No contact yet"]],
+           get: (c) => { const r = reachLinks(c, "").map((x) => x.kind); return r.length ? r : ["none"]; } },
+  monthsAgo: (iso) => {
+    if (!iso) return null;
+    const a = dayFrom(iso.slice(0, 10)), b = new Date();
+    return (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth());
+  },
+  since: (key, label) => ({ key, label, options: [["0", "This month"], ["1", "1 to 3 months ago"], ["3", "3 to 6 months ago"], ["6", "6 to 12 months ago"], ["12", "Over a year ago"], ["never", "Never"]],
+    get(it) { const m = LT.monthsAgo(it[key]); return m == null ? "never" : m < 1 ? "0" : m < 3 ? "1" : m < 6 ? "3" : m < 12 ? "6" : "12"; } }),
+  month: (key, label) => ({ key: key + "_month", label,
+    options: (items) => [...new Set(items.map((it) => (it[key] || "").slice(0, 7)).filter(Boolean))].sort().reverse().map((m) => [m, fmtMonthLong(m)]),
+    get: (it) => (it[key] || "").slice(0, 7) }),
+  money: (key, label, get) => ({ key: key + "_range", label,
+    options: [["0", "Under $25"], ["25", "$25 to $50"], ["50", "$50 to $100"], ["100", "$100 to $200"], ["200", "$200 and up"]],
+    get(it) { const c = (get ? get(it) : it[key]) || 0; return c < 2500 ? "0" : c < 5000 ? "25" : c < 10000 ? "50" : c < 20000 ? "100" : "200"; } }),
+};

@@ -7,8 +7,9 @@ const root = new URL("..", import.meta.url).pathname;
 const dist = join(root, "dist");
 const version = Date.now().toString(36);
 
-// The menu: four everyday places, three grouped ones, and Settings. Grouped pages share a tab strip,
-// and each keeps its own address so bookmarks still work.
+// The menu: four everyday places, then Goals and Money, then Settings. Grouped pages share a tab strip,
+// and each keeps its own address so bookmarks still work. Rewards (30% Club, Gifts) is off the menu for now:
+// its pages still work at /club and /gifts, and REWARDS_ON in static/js/app.js brings the rest back.
 const primary = [
   { key: "today", label: "Today", icon: "home" },
   { key: "customers", label: "Customers", icon: "group" },
@@ -16,19 +17,17 @@ const primary = [
   { key: "follow-ups", label: "Follow-Ups", icon: "chat_bubble_outline" },
 ];
 const grow = [
-  { key: "rewards", label: "Rewards", icon: "favorite" },
-  { key: "senegence", label: "SeneGence", icon: "local_florist" },
-  { key: "numbers", label: "Numbers", icon: "trending_up" },
+  { key: "goals", label: "Goals", icon: "trending_up" },
+  { key: "money", label: "Money", icon: "payments" },
 ];
 const settingsItem = { key: "settings", label: "Settings", icon: "settings" };
 
 /** Menu item -> the pages under it (the first one is where the menu item goes). */
 const groups = {
+  orders: [["orders", "Orders"], ["front-load", "Front-Load Day"]],
   "follow-ups": [["follow-ups", "Follow-Ups"], ["win-back", "Win-Back"], ["power-hour", "Power Hour"]],
-  rewards: [["club", "30% Club"], ["gifts", "Gifts & Boxes"]],
-  senegence: [["senegence", "Orders"], ["front-load", "Front-Load Day"]],
-  numbers: [["goals", "Goals"], ["money", "Money"]],
-  settings: [["settings", "Settings"], ["catalog", "Product Catalog"], ["square", "Square"], ["backup", "Sheet backup"]],
+  money: [["money", "Money"], ["expenses", "Bank Expenses"], ["senegence", "SeneGence"], ["square", "Square"]],
+  settings: [["settings", "Settings"], ["catalog", "Product Catalog"], ["backup", "Sheet backup"]],
 };
 const groupOf = (page) => Object.keys(groups).find((g) => groups[g].some(([k]) => k === page));
 const hrefOf = (key) => (groups[key] ? groups[key][0][0] : key);
@@ -53,7 +52,7 @@ function tab(item, on) {
 }
 
 /** focus: a step-by-step flow like New Order, where the tab bar would only crowd her. */
-/** The tab strip at the top of a grouped page: Rewards > 30% Club | Gifts & Boxes, and so on. */
+/** The tab strip at the top of a grouped page: Money > Money | Bank Expenses | SeneGence | Square, and so on. */
 function groupTabs(page) {
   const g = groupOf(page);
   if (!g) return "";
@@ -61,7 +60,7 @@ function groupTabs(page) {
     const on = key === page;
     return `<a href="/${key}"${on ? ' aria-current="page"' : ""} class="${on ? "bg-primary text-on-primary" : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"} rounded-full px-lg py-sm min-h-10 inline-flex items-center whitespace-nowrap font-label text-label-md">${esc(label)}</a>`;
   });
-  return `<nav aria-label="${esc(g === "follow-ups" ? "Follow-Ups" : g[0].toUpperCase() + g.slice(1))} pages" class="no-print px-lg pt-lg lg:px-3xl lg:pt-2xl -mb-sm lg:-mb-lg">
+  return `<nav aria-label="${esc(groups[g][0][1])} pages" class="no-print px-lg pt-lg lg:px-3xl lg:pt-2xl -mb-sm lg:-mb-lg">
   <div class="inline-flex max-w-full overflow-x-auto gap-xs bg-surface-container rounded-full p-xs">${links.join("")}</div>
 </nav>
 `;
@@ -121,7 +120,7 @@ function shell(active, focus = false) {
   <nav aria-label="Primary navigation" class="lg:hidden fixed bottom-0 inset-x-0 z-20 bg-surface-container-lowest border-t border-outline-variant pb-[env(safe-area-inset-bottom)]">
     <div class="max-w-[448px] mx-auto grid grid-cols-5 py-xs">
       ${primary.map((i) => tab(i, i.key === active)).join("\n      ")}
-      ${tab({ key: "more", label: "More", icon: "more_horiz" }, ["more", "rewards", "senegence", "numbers", "settings"].includes(active))}
+      ${tab({ key: "more", label: "More", icon: "more_horiz" }, ["more", "goals", "money", "settings"].includes(active))}
     </div>
   </nav>
 </div>`;
@@ -140,7 +139,8 @@ for (const file of readdirSync(pagesDir).filter((f) => f.endsWith(".html"))) {
   const m = src.match(/^<!--meta\s+(\{[\s\S]*?\})\s*-->\s*/);
   if (!m) throw new Error(`${file} needs a <!--meta {...} --> line at the top`);
   const meta = JSON.parse(m[1]);
-  const body = src.slice(m[0].length);
+  // <!--#include list-tools--> pulls in src/partials/list-tools.html.
+  const body = src.slice(m[0].length).replace(/<!--#include ([\w-]+)-->/g, (_, name) => readFileSync(join(root, "src/partials", `${name}.html`), "utf8"));
   const page = file.replace(/\.html$/, "");
   const nav = meta.nav ?? page;
   const [start, end] = meta.bare ? ["", ""] : shell(groupOf(nav) ?? nav, !!meta.focus);

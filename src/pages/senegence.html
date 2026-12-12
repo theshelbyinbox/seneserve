@@ -1,7 +1,7 @@
 <!--meta {"title": "SeneGence Orders", "nav": "senegence"} -->
 <main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl" x-data="senegencePage()" x-init="load()">
   <header class="flex flex-col gap-xs pb-lg border-b border-outline-variant">
-    <span class="font-label text-label-md text-primary">SeneGence · Orders</span>
+    <span class="font-label text-label-md text-primary">Money · SeneGence orders</span>
     <div class="flex items-end justify-between gap-md">
       <h1 class="font-display text-display-lg-mobile lg:text-display-lg">SeneGence orders</h1>
       <button x-show="mode === 'list'" type="button" @click="startPaste()" class="bg-primary text-on-primary rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs shrink-0 hover:opacity-90">
@@ -110,7 +110,7 @@
         </div>
         <p x-show="toLink() > 0" class="text-body-sm text-on-surface-variant">Link each new item to a product you already have, or add it to your catalog. Next time it matches by itself.</p>
         <template x-for="(l, i) in lines" :key="i">
-          <article :class="l.is_sample ? 'bg-surface-container-low border-outline-variant' : tint(i).card" class="border rounded-xl p-lg flex flex-col gap-sm">
+          <article :class="l.is_sample ? 'bg-surface-container-low border-outline-variant' : 'bg-surface-container-lowest border-outline-variant'" class="border rounded-xl p-lg flex flex-col gap-sm">
             <div class="flex items-start justify-between gap-md">
               <div class="min-w-0">
                 <p class="font-title text-title-md text-pretty"><span class="tabular-nums" x-text="l.quantity + ' × '"></span><span x-text="l.description"></span></p>
@@ -199,12 +199,44 @@
         <span class="font-display text-headline-lg tabular-nums" x-text="fmtPv(thisMonth.pv_x100) + ' PV'"></span>
       </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-md items-start">
-        <template x-for="(o, i) in orders" :key="o.id">
-          <button type="button" @click="open(o)" :class="tint(i).card" class="border rounded-xl p-lg flex flex-col gap-sm text-left hover:opacity-90">
+      <div x-show="orders.length" class="flex flex-col gap-md">
+        <div role="group" aria-label="Choose a view" class="self-start inline-flex bg-surface-container-low border border-outline-variant rounded-full p-xs">
+          <template x-for="v in views" :key="v.key">
+            <button type="button" @click="setView(v.key)" :aria-pressed="view === v.key"
+                    :class="view === v.key ? 'bg-primary text-on-primary' : 'text-on-surface-variant hover:text-on-surface'"
+                    class="rounded-full px-md py-xs min-h-9 inline-flex items-center gap-xs">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true" x-text="v.icon"></span>
+              <span class="font-label text-label-md" x-text="v.label"></span>
+            </button>
+          </template>
+        </div>
+        <!--#include list-tools-->
+      </div>
+
+      <div x-show="view === 'list' && orders.length" class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+        <div class="hidden lg:grid grid-cols-[100px_minmax(0,1.6fr)_90px_70px_100px_110px] gap-md px-xl py-sm bg-surface-container-low border-b border-outline-variant font-label text-label-md text-on-surface-variant">
+          <span>Date</span><span>Order</span><span>Items</span><span class="text-right">PV</span><span class="text-right">Amount</span><span>Linking</span>
+        </div>
+        <template x-for="o in ltApply(orders)" :key="o.id">
+          <button type="button" @click="open(o)" class="w-full text-left grid grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[100px_minmax(0,1.6fr)_90px_70px_100px_110px] items-center gap-x-md gap-y-xs px-lg lg:px-xl py-md border-b border-outline-variant last:border-b-0 hover:bg-surface-container-low">
+            <span class="text-body-sm tabular-nums" x-text="fmtDate(o.ordered_on)"></span>
+            <span class="lg:hidden font-title text-title-md tabular-nums text-right" x-text="fmtPv(o.total_pv_x100) + ' PV'"></span>
+            <span class="flex items-center gap-sm min-w-0"><span :class="o.kind === 'website' ? 'bg-sky-container text-on-sky-container' : 'bg-teal-container text-on-teal-container'" class="rounded-full px-sm py-[2px] font-label text-label-md whitespace-nowrap" x-text="o.kind === 'website' ? 'Website' : 'My stock'"></span>
+              <span class="truncate text-body-sm" x-text="(o.first_name ? shortName(o) : '') + (o.senegence_no ? (o.first_name ? ' · ' : '') + '#' + o.senegence_no : '')"></span></span>
+            <span class="hidden lg:block text-body-sm tabular-nums" x-text="o.lines + (o.lines === 1 ? ' item' : ' items')"></span>
+            <span class="hidden lg:block text-right font-title text-title-md tabular-nums" x-text="fmtPv(o.total_pv_x100)"></span>
+            <span class="hidden lg:block text-right text-body-sm tabular-nums" x-text="money(paid(o))"></span>
+            <span class="hidden lg:block"><span x-show="o.unlinked" class="font-label text-label-md bg-amber-container text-on-amber-container rounded-full px-md py-xs whitespace-nowrap" x-text="o.unlinked + ' to link'"></span></span>
+          </button>
+        </template>
+      </div>
+
+      <div x-show="view === 'cards'" class="grid grid-cols-1 lg:grid-cols-2 gap-md items-start">
+        <template x-for="(o, i) in ltApply(orders)" :key="o.id">
+          <button type="button" @click="open(o)" class="bg-surface-container-lowest border border-outline-variant rounded-xl p-lg flex flex-col gap-sm text-left hover:border-primary">
             <div class="flex items-start justify-between gap-md w-full">
               <div class="min-w-0">
-                <p class="font-title text-title-md" x-text="o.kind === 'website' ? 'Website order' + (o.first_name ? ' · ' + shortName(o) : '') : 'My stock order'"></p>
+                <p class="font-title text-title-md flex items-center gap-sm flex-wrap"><span :class="o.kind === 'website' ? 'bg-sky-container text-on-sky-container' : 'bg-teal-container text-on-teal-container'" class="rounded-full px-sm py-[2px] font-label text-label-md" x-text="o.kind === 'website' ? 'Website order' : 'My stock order'"></span><span x-show="o.first_name" x-text="o.first_name ? shortName(o) : ''"></span></p>
                 <p class="text-body-sm text-on-surface-variant" x-text="fmtDate(o.ordered_on) + (o.senegence_no ? ' · #' + o.senegence_no : '') + ' · ' + o.lines + (o.lines === 1 ? ' item' : ' items')"></p>
               </div>
               <span class="font-title text-title-md tabular-nums shrink-0" x-text="fmtPv(o.total_pv_x100) + ' PV'"></span>
@@ -287,6 +319,25 @@
   function senegencePage() {
     return {
       mode: "list", loaded: false, error: "", busy: false, orders: [], thisMonth: { month: "", pv_x100: 0, orders: 0 },
+      views: [{ key: "cards", label: "Cards", icon: "grid_view" }, { key: "list", label: "List", icon: "view_list" }],
+      view: savedView("senegence", ["cards", "list"], "cards"),
+      setView(v) { this.view = v; rememberView("senegence", v); },
+      paid(o) { return o.kind === "stock" ? o.total_cost_cents + o.shipping_cents + o.tax_cents : o.retail_cents; },
+      ...listTools("senegence", {
+        filters: [
+          { key: "kind", label: "Kind", options: [["stock", "My stock order"], ["website", "Website order"]], get: (o) => o.kind },
+          LT.month("ordered_on", "Month"),
+          { key: "linked", label: "Linking", options: [["todo", "Items to link"], ["done", "All linked"]], get: (o) => (o.unlinked ? "todo" : "done") },
+        ],
+        sorts: [
+          { key: "ordered_on", label: "Date", type: "date", dir: "desc", get: (o) => o.ordered_on },
+          { key: "pv", label: "PV", type: "number", dir: "desc", get: (o) => o.total_pv_x100 },
+          { key: "amount", label: "Amount", type: "number", dir: "desc", get(o) { return this.paid(o); } },
+          { key: "lines", label: "Number of items", type: "number", dir: "desc", get: (o) => o.lines },
+        ],
+        sort: "ordered_on", dir: "desc",
+      }),
+      ltItems() { return this.orders; },
       products: [], pasteText: "", p: null, lines: [], form: {}, formError: "",
       customerQ: "", customerResults: [], detail: null, confirmDelete: false,
       async load() {

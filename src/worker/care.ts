@@ -21,7 +21,7 @@ const PRODUCT_SQL = `COALESCE(
      AND NOT ${notConsumableSql("oi.name")} ORDER BY oi.rowid LIMIT 1))`;
 
 const FOLLOW_UP_COLUMNS = `f.id, f.kind, f.due_on, f.status, f.done_at, f.note, f.order_id,
-  c.id AS customer_id, c.first_name, c.last_name, c.phone, c.messenger_url, ${PRODUCT_SQL} AS product`;
+  c.id AS customer_id, c.first_name, c.last_name, c.phone, c.email, c.messenger_url, c.photo_url, ${PRODUCT_SQL} AS product`;
 
 function tabWhere(tab: string) {
   switch (tab) {
@@ -159,7 +159,7 @@ async function winBackList(ctx: Ctx, today: string, winBackDays: number, limit: 
   const templates = await loadTemplates(ctx);
   const cutoff = addDays(today, -winBackDays);
   const rows = await ctx.db.all<Record<string, string | number | null>>(
-    `SELECT c.id, c.first_name, c.last_name, c.phone, c.messenger_url, x.last_order_on,
+    `SELECT c.id, c.first_name, c.last_name, c.phone, c.email, c.messenger_url, c.photo_url, x.last_order_on,
             (SELECT group_concat(name, ' + ') FROM (SELECT oi.name FROM order_items oi JOIN orders o ON o.id = oi.order_id
                WHERE o.distributor_id = ?1 AND o.customer_id = c.id AND o.sold_on = x.last_order_on ORDER BY oi.rowid LIMIT 3)) AS last_items
        FROM customers c
@@ -224,11 +224,13 @@ route("GET", "/api/today", async (ctx) => {
         GROUP BY c.id ORDER BY MAX(r.earned_on) DESC LIMIT 50`,
       s.today,
     ),
-    ctx.db.first<{ orders: number; sales: number; new_faces: number; last_sales_to_date: number }>(
+    ctx.db.first<{ orders: number; sales: number; new_faces: number; last_sales_to_date: number; to_invoice: number }>(
       `SELECT (SELECT COUNT(*) FROM orders WHERE distributor_id = ?1 AND substr(sold_on, 1, 7) = ?2 AND source != 'senegence_web') AS orders,
               (SELECT COALESCE(SUM(total_cents), 0) FROM orders WHERE distributor_id = ?1 AND substr(sold_on, 1, 7) = ?2 AND source != 'senegence_web') AS sales,
               (SELECT COUNT(*) FROM customers WHERE distributor_id = ?1 AND archived_at IS NULL AND substr(COALESCE(customer_since, created_at), 1, 7) = ?2) AS new_faces,
-              (SELECT COALESCE(SUM(total_cents), 0) FROM orders WHERE distributor_id = ?1 AND sold_on BETWEEN ?3 AND ?4 AND source != 'senegence_web') AS last_sales_to_date`,
+              (SELECT COALESCE(SUM(total_cents), 0) FROM orders WHERE distributor_id = ?1 AND sold_on BETWEEN ?3 AND ?4 AND source != 'senegence_web') AS last_sales_to_date,
+              (SELECT COUNT(*) FROM orders WHERE distributor_id = ?1 AND source != 'senegence_web' AND paid_at IS NULL AND invoiced_at IS NULL
+                  AND ordered_senegence_at IS NULL AND shipped_at IS NULL AND delivered_at IS NULL) AS to_invoice`,
       month, lastMonth.from, lastMonth.to,
     ),
     // What sold most this month (names as sold, gift cards and fees left out).
@@ -238,8 +240,8 @@ route("GET", "/api/today", async (ctx) => {
         GROUP BY lower(oi.name) ORDER BY qty DESC, oi.name LIMIT 3`,
       month,
     ),
-    ctx.db.all<{ id: string; first_name: string; last_name: string | null; birthday: string }>(
-      `SELECT id, first_name, last_name, birthday FROM customers
+    ctx.db.all<{ id: string; first_name: string; last_name: string | null; birthday: string; photo_url: string | null }>(
+      `SELECT id, first_name, last_name, birthday, photo_url FROM customers
         WHERE distributor_id = ?1 AND archived_at IS NULL AND birthday IS NOT NULL
           AND (birthday BETWEEN substr(?2, 6, 5) AND substr(?3, 6, 5)
                OR (substr(?3, 6, 5) < substr(?2, 6, 5) AND (birthday >= substr(?2, 6, 5) OR birthday <= substr(?3, 6, 5))))

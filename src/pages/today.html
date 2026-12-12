@@ -36,7 +36,7 @@
     <span class="w-11 h-11 rounded-full bg-amber/20 flex items-center justify-center shrink-0"><span class="material-symbols-outlined icon-filled" aria-hidden="true">local_florist</span></span>
     <span class="flex-1 flex flex-col gap-xs">
       <span class="font-title text-title-lg">It's Front-Load Day</span>
-      <span class="text-body-sm text-pretty">See who has 30% off waiting and who's due for a refill, then plan your order toward the top discount.</span>
+      <span class="text-body-sm text-pretty" x-text="REWARDS_ON ? 'See who has 30% off waiting and who\'s due for a refill, then plan your order toward the top discount.' : 'See who\'s due for a refill, then plan your order toward the top discount.'"></span>
     </span>
     <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
   </a>
@@ -95,9 +95,9 @@
         <p class="text-body-sm text-on-surface-variant" x-text="d.counts.today ? (d.counts.today === 1 ? '1 person would love to hear from you today.' : d.counts.today + ' people would love to hear from you today.') : 'No one is waiting on you today. Enjoy it.'"></p>
         <div class="flex flex-col gap-sm">
           <template x-for="(f, i) in d.followUps" :key="f.id">
-            <a :href="'/follow-ups'" class="bg-surface-container border border-outline-variant rounded-lg p-md flex items-center justify-between gap-md hover:border-primary">
+            <a :href="'/follow-ups'" class="bg-surface-container-lowest border border-outline-variant rounded-lg p-md flex items-center justify-between gap-md hover:border-primary">
               <span class="flex items-center gap-md min-w-0">
-                <span :class="avatarCls(f)" class="w-10 h-10 rounded-full flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(f))"></span>
+                <span :class="avatarCls(f)" class="w-10 h-10 rounded-full flex items-center justify-center font-title text-title-md shrink-0 overflow-hidden"><template x-if="f.photo_url"><img :src="f.photo_url" alt="" loading="lazy" class="w-full h-full object-cover"></template><span x-show="!f.photo_url" x-text="initials(fullName(f))"></span></span>
                 <span class="flex flex-col gap-xs min-w-0">
                   <span class="font-title text-title-md truncate" x-text="shortName(f)"></span>
                   <span class="text-body-sm text-on-surface-variant truncate" x-text="followUpWhy(f)"></span>
@@ -121,7 +121,7 @@
     </div>
 
     <div class="flex flex-col gap-xl">
-      <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-md">
+      <section x-show="REWARDS_ON" class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-md">
         <div class="flex items-baseline justify-between gap-md">
           <h2 class="font-headline text-headline-md">Discounts ready to share</h2>
           <a href="/club" class="font-label text-label-md text-on-pink-container hover:underline">30% Club</a>
@@ -129,7 +129,7 @@
         <template x-for="(r, i) in d.rewards.slice(0, 5)" :key="r.id">
           <div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-md flex items-center justify-between gap-md">
             <span class="flex items-center gap-md min-w-0">
-              <span :class="avatarCls(r)" class="w-10 h-10 rounded-full flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(r))"></span>
+              <span :class="avatarCls(r)" class="w-10 h-10 rounded-full flex items-center justify-center font-title text-title-md shrink-0 overflow-hidden"><template x-if="r.photo_url"><img :src="r.photo_url" alt="" loading="lazy" class="w-full h-full object-cover"></template><span x-show="!r.photo_url" x-text="initials(fullName(r))"></span></span>
               <span class="min-w-0">
                 <span class="block font-title text-title-md truncate" x-text="shortName(r)"></span>
                 <span class="block text-body-sm text-on-surface-variant" x-text="'Earned ' + fmtDate(r.earned_on) + ' · Exp ' + fmtDate(r.expires_on)"></span>
@@ -181,7 +181,7 @@
           <template x-for="(o, i) in d.recent" :key="o.id">
             <a :href="'/order?id=' + o.id" class="py-md flex items-center justify-between gap-md hover:opacity-80">
               <span class="flex items-center gap-md min-w-0">
-                <span :class="avatarCls(o)" class="w-10 h-10 rounded-full flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(o))"></span>
+                <span :class="avatarCls(o)" class="w-10 h-10 rounded-full flex items-center justify-center font-title text-title-md shrink-0 overflow-hidden"><template x-if="o.photo_url"><img :src="o.photo_url" alt="" loading="lazy" class="w-full h-full object-cover"></template><span x-show="!o.photo_url" x-text="initials(fullName(o))"></span></span>
                 <span class="flex flex-col gap-xs min-w-0">
                   <span class="font-title text-title-md truncate" x-text="shortName(o)"></span>
                   <span class="text-body-sm text-on-surface-variant truncate" x-text="itemTitles(o.items)"></span>
@@ -204,7 +204,7 @@
   function todayPage() {
     return {
       loaded: false, error: "", pv: null,
-      d: { counts: { today: 0 }, followUps: [], rewards: [], glance: { orders: 0, sales: 0, new_faces: 0, last_sales_to_date: 0 }, top: [], birthdays: [], recent: [] },
+      d: { counts: { today: 0 }, followUps: [], rewards: [], glance: { orders: 0, sales: 0, new_faces: 0, last_sales_to_date: 0, to_invoice: 0 }, top: [], birthdays: [], recent: [] },
       // Sales so far this month against the same days last month.
       trend() {
         const now = this.d.glance.sales, then = this.d.glance.last_sales_to_date;
@@ -221,7 +221,8 @@
         const n = (count, one, many) => (count === 1 ? `1 ${one}` : `${count} ${many}`);
         const parts = [];
         if (this.d.counts.today) parts.push(n(this.d.counts.today, "follow-up", "follow-ups"));
-        if (this.d.rewards.length) parts.push(n(this.d.rewards.length, "discount ready to share", "discounts ready to share"));
+        if (!REWARDS_ON && this.d.glance.to_invoice) parts.push(n(this.d.glance.to_invoice, "order ready to invoice", "orders ready to invoice"));
+        if (REWARDS_ON && this.d.rewards.length) parts.push(n(this.d.rewards.length, "discount ready to share", "discounts ready to share"));
         if (this.d.birthdays.length) parts.push(n(this.d.birthdays.length, "birthday this week", "birthdays this week"));
         if (!parts.length) return "A calm day. Nothing is waiting on you.";
         return parts.length === 1 ? `${parts[0]}.` : `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}.`;
@@ -231,7 +232,9 @@
         return [
           { label: "Follow-Ups", value: this.d.counts.today, href: "/follow-ups", icon: "chat_bubble_outline", bg: "bg-teal-container", fg: "text-on-teal-container", dot: "bg-secondary text-on-primary" },
           { label: `${month} Orders`, value: this.d.glance.orders, href: "/orders", icon: "receipt_long", bg: "bg-pink-container", fg: "text-on-pink-container", dot: "bg-pink text-on-pink" },
-          { label: "30% Club", value: `${this.d.rewards.length} ready`, href: "/club", icon: "favorite", bg: "bg-sky-container", fg: "text-on-sky-container", dot: "bg-sky text-on-sky" },
+          REWARDS_ON
+            ? { label: "30% Club", value: `${this.d.rewards.length} ready`, href: "/club", icon: "favorite", bg: "bg-sky-container", fg: "text-on-sky-container", dot: "bg-sky text-on-sky" }
+            : { label: "To invoice", value: this.d.glance.to_invoice || 0, href: "/orders?status=messaged", icon: "request_quote", bg: "bg-sky-container", fg: "text-on-sky-container", dot: "bg-sky text-on-sky" },
           { label: `${month} Sales`, value: money(this.d.glance.sales), href: "/orders", icon: "payments", bg: "bg-amber-container", fg: "text-on-amber-container", dot: "bg-amber text-on-amber" },
         ];
       },

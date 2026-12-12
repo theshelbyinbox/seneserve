@@ -10,7 +10,7 @@ import { shiftMonth, lastDay } from "./pv";
 import { replacePhoto, removePhoto } from "./photos";
 import {
   totals, histTotals, emptyParts, estimateFee, parsePayQuicker, bestMonth, toCsv, categoriesFor,
-  INCOME_CATEGORIES, COST_CATEGORIES, EXPENSE_CATEGORIES, BUSINESSES, type MoneyParts, type MoneyTotals,
+  INCOME_CATEGORIES, COST_CATEGORIES, EXPENSE_CATEGORIES, BUSINESSES, expenseFromCsv, type MoneyParts, type MoneyTotals,
 } from "./money-math";
 
 const isMonth = (s: unknown): s is string => typeof s === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(s);
@@ -346,6 +346,52 @@ function checkEntry(b: EntryBody) {
     vendor: text(b.vendor, 80), business, note: text(b.note, 500),
   };
 }
+
+// POST /api/money/entries/import  { rows: [{ date, description, amount, category, business, note }] }
+// Bank-statement expenses from a CSV. Leaves out Personal rows, rows in closed months, and ones already saved
+// (same day, amount and description), so uploading the same file twice is harmless.
+route("POST", "/api/money/entries/import", async (ctx) => {
+  const b = await readJson<{ rows?: Record<string, string>[] }>(ctx.request);
+  const rows = Array.isArray(b.rows) ? b.rows.slice(0, 400) : [];
+  if (!rows.length) throw new HttpError(400, "That file didn't have any rows we could read.");
+  const out = { added: 0, personal: 0, duplicates: 0, closed: 0, unreadable: 0 };
+  const items: NonNullable<Exclude<ReturnType<typeof expenseFromCsv>, "personal">>[] = [];
+  for (const r of rows) {
+    const e = expenseFromCsv(r);
+    if (e === "personal") out.personal++;
+    else if (!e) out.unreadable++;
+    else items.push(e);
+  }
+  if (items.length) {
+    const from = items.reduce((a, e) => (e.on_date < a ? e.on_date : a), items[0].on_date);
+    const to = items.reduce((a, e) => (e.on_date > a ? e.on_date : a), items[0].on_date);
+    const [existing, closedMonths] = await Promise.all([
+      ctx.db.all<{ on_date: string; amount_cents: number; vendor: string | null }>(
+        "SELECT on_date, amount_cents, vendor FROM money_entries WHERE distributor_id = ?1 AND kind = 'expense' AND on_date BETWEEN ?2 AND ?3",
+        from, to,
+      ),
+      ctx.db.all<{ month: string }>("SELECT month FROM months WHERE distributor_id = ?1 AND closed_at IS NOT NULL"),
+    ]);
+    const key = (d: string, c: number, v: string | null) => `${d}|${c}|${(v ?? "").trim().toLowerCase()}`;
+    const seen = new Set(existing.map((e) => key(e.on_date, e.amount_cents, e.vendor)));
+    const closed = new Set(closedMonths.map((m) => m.month));
+    const statements: D1PreparedStatement[] = [];
+    for (const e of items) {
+      if (closed.has(e.on_date.slice(0, 7))) { out.closed++; continue; }
+      const k = key(e.on_date, e.amount_cents, e.vendor);
+      if (seen.has(k)) { out.duplicates++; continue; }
+      seen.add(k);
+      statements.push(ctx.db.prepare(
+        `INSERT INTO money_entries (distributor_id, id, kind, on_date, category, amount_cents, vendor, business, note)
+         VALUES (?1, ?2, 'expense', ?3, ?4, ?5, ?6, ?7, ?8)`,
+        newId(), e.on_date, e.category, e.amount_cents, e.vendor || null, e.business, e.note || "From a bank statement",
+      ));
+    }
+    if (statements.length) await ctx.db.batch(statements);
+    out.added = statements.length;
+  }
+  return json(out);
+});
 
 // POST /api/money/entries
 route("POST", "/api/money/entries", async (ctx) => {

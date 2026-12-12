@@ -19,34 +19,42 @@
     </template>
   </div>
 
-  <div x-show="tab !== 'done' && items.length" class="flex gap-sm overflow-x-auto -mx-lg px-lg lg:mx-0 lg:px-0 pb-xs" aria-label="Filter by type">
-    <template x-for="c in chips" :key="c.key">
-      <button type="button" @click="kind = c.key" :aria-pressed="kind === c.key"
-              :class="kind === c.key ? 'bg-secondary-container text-on-secondary-container border-secondary' : 'bg-surface-container-lowest text-on-surface-variant border-outline-variant'"
-              class="border rounded-full px-md py-xs min-h-9 font-label text-label-md whitespace-nowrap shrink-0"
-              x-text="c.label + ' (' + countKind(c.key) + ')'"></button>
-    </template>
+  <div class="flex flex-col gap-md">
+    <div role="group" aria-label="Choose a view" class="self-start inline-flex bg-surface-container-low border border-outline-variant rounded-full p-xs">
+      <template x-for="v in views" :key="v.key">
+        <button type="button" @click="setView(v.key)" :aria-pressed="view === v.key"
+                :class="view === v.key ? 'bg-primary text-on-primary' : 'text-on-surface-variant hover:text-on-surface'"
+                class="rounded-full px-md py-xs min-h-9 inline-flex items-center gap-xs">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true" x-text="v.icon"></span>
+          <span class="font-label text-label-md" x-text="v.label"></span>
+        </button>
+      </template>
+    </div>
+    <!--#include list-tools-->
   </div>
 
   <template x-if="error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" x-text="error"></p></template>
 
-  <section class="grid grid-cols-1 lg:grid-cols-2 gap-lg items-start" role="tabpanel">
-    <template x-for="(f, i) in shown()" :key="f.id">
-      <article :class="cardTint(i)" class="border rounded-xl p-xl flex flex-col gap-md">
+  <section x-show="view === 'cards'" class="grid grid-cols-1 lg:grid-cols-2 gap-lg items-start" role="tabpanel">
+    <template x-for="f in shown()" :key="f.id">
+      <article class="bg-surface-container-lowest border border-outline-variant rounded-xl p-xl flex flex-col gap-md">
         <header class="flex items-start justify-between gap-md">
-          <div class="flex items-center gap-md min-w-0">
-            <span :class="avatarCls(f)" class="w-10 h-10 rounded-full flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(f))"></span>
-            <div class="min-w-0">
-              <h2 class="font-title text-title-lg truncate" x-text="shortName(f)"></h2>
-              <p class="text-body-sm text-on-surface-variant" x-text="followUpWhy(f)"></p>
-            </div>
-          </div>
-          <a :href="'/customer?id=' + f.customer_id" class="bg-surface-container-lowest border border-outline-variant rounded-full px-md py-xs font-label text-label-md hover:border-primary shrink-0">Card</a>
+          <a :href="'/customer?id=' + f.customer_id" class="flex items-center gap-md min-w-0 hover:opacity-80">
+            <span :class="avatarCls(f)" class="w-10 h-10 rounded-full flex items-center justify-center font-title text-title-md shrink-0 overflow-hidden">
+              <template x-if="f.photo_url"><img :src="f.photo_url" alt="" loading="lazy" class="w-full h-full object-cover"></template>
+              <span x-show="!f.photo_url" x-text="initials(fullName(f))"></span>
+            </span>
+            <span class="min-w-0">
+              <span class="block font-title text-title-lg truncate" x-text="shortName(f)"></span>
+              <span class="block text-body-sm text-on-surface-variant" x-text="followUpWhy(f)"></span>
+            </span>
+          </a>
+          <span :class="whenCls(f)" class="font-label text-label-md rounded-full px-md py-xs whitespace-nowrap shrink-0" x-text="whenTag(f)"></span>
         </header>
-        <p class="font-label text-label-md" :class="tab === 'done' ? 'text-on-surface-variant' : 'text-primary'" x-text="whenText(f)"></p>
-        <ul x-show="f.reasons && f.reasons.length > 1" class="flex flex-col gap-xs text-body-sm text-on-surface-variant">
+        <p x-show="['late', 'done', 'skipped'].includes(whenKey(f))" class="text-body-sm text-on-surface-variant" x-text="whenText(f)"></p>
+        <ul x-show="f.reasons && f.reasons.length > 1" class="flex flex-wrap gap-xs">
           <template x-for="r in f.reasons.slice(1)" :key="r.kind + (r.product || '')">
-            <li class="flex items-start gap-xs"><span class="material-symbols-outlined text-[16px] mt-[2px]" aria-hidden="true">add</span><span x-text="'Also: ' + followUpWhy(r)"></span></li>
+            <li class="bg-sky-container text-on-sky-container rounded-full px-md py-xs text-body-sm" x-text="'Also: ' + followUpWhy(r)"></li>
           </template>
         </ul>
 
@@ -57,10 +65,16 @@
               <textarea x-model="f.message" rows="3" class="field"></textarea>
             </label>
             <footer class="flex flex-wrap items-center gap-sm">
-              <button type="button" @click="copyAndDone(f)" :class="tint(i).button" class="rounded-full px-lg py-sm min-h-10 font-label text-label-md">Copy &amp; Mark Done</button>
-              <a x-show="f.phone" :href="smsLink(f.phone, f.message)" class="bg-surface-container-lowest border border-outline-variant rounded-full px-lg py-sm min-h-10 font-label text-label-md inline-flex items-center gap-xs hover:border-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">sms</span>Text</a>
-              <a x-show="messengerHref(f.messenger_url)" :href="messengerHref(f.messenger_url)" target="_blank" rel="noopener" @click="copyText(f.message, 'Copied. Paste it into Messenger.')" class="bg-surface-container-lowest border border-outline-variant rounded-full px-lg py-sm min-h-10 font-label text-label-md inline-flex items-center gap-xs hover:border-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">forum</span>Open Messenger</a>
-              <button type="button" @click="act(f, 'done')" class="bg-surface-container border border-outline-variant rounded-full px-lg py-sm min-h-10 font-label text-label-md hover:border-primary">Mark Done</button>
+              <template x-for="(r, k) in reachLinks(f, f.message)" :key="r.kind">
+                <a :href="r.href" @click="reachTap(r, f.message); f.sent = true" :target="r.kind === 'fb' ? '_blank' : null" rel="noopener"
+                   :class="k === 0 ? 'bg-primary text-on-primary hover:opacity-90' : 'bg-surface-container-lowest border border-outline-variant hover:border-primary'"
+                   class="rounded-full px-lg py-sm min-h-10 font-label text-label-md inline-flex items-center gap-xs">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true" x-text="r.icon"></span><span x-text="r.label"></span></a>
+              </template>
+              <button x-show="!reachLinks(f, '').length" type="button" @click="copyAndDone(f)" class="bg-primary text-on-primary rounded-full px-lg py-sm min-h-10 font-label text-label-md">Copy &amp; Mark Done</button>
+              <button type="button" @click="act(f, 'done')" :class="f.sent ? 'bg-teal text-on-teal border-teal' : 'bg-surface-container border-outline-variant hover:border-primary'"
+                      class="border rounded-full px-lg py-sm min-h-10 font-label text-label-md inline-flex items-center gap-xs">
+                <span x-show="f.sent" class="material-symbols-outlined text-[18px]" aria-hidden="true">check</span><span x-text="f.sent ? 'Sent it? Mark Done' : 'Mark Done'"></span></button>
               <span class="relative" x-data="{ open: false }" @click.outside="open = false">
                 <button type="button" @click="open = !open" :aria-expanded="open" class="bg-surface-container text-on-surface-variant border border-outline-variant rounded-full px-md py-sm min-h-10 font-label text-label-md">Snooze</button>
                 <span x-show="open" x-cloak class="absolute z-10 bottom-full mb-xs left-0 bg-surface-container-lowest border border-outline-variant rounded-lg shadow-lg p-xs flex flex-col min-w-[140px]">
@@ -83,6 +97,40 @@
     </template>
   </section>
 
+  <!-- List: one line each, tap a name to open her card -->
+  <section x-show="view === 'list' && shown().length" x-cloak class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden" role="tabpanel">
+    <div class="hidden lg:grid grid-cols-[minmax(0,1.4fr)_minmax(0,2fr)_150px_minmax(0,1.6fr)] gap-md px-xl py-sm bg-surface-container-low border-b border-outline-variant font-label text-label-md text-on-surface-variant">
+      <span>Customer</span><span>Why</span><span>When</span><span>Send</span>
+    </div>
+    <template x-for="f in shown()" :key="f.id">
+      <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,2fr)_150px_minmax(0,1.6fr)] items-center gap-sm lg:gap-md px-lg lg:px-xl py-md border-b border-outline-variant last:border-b-0">
+        <a :href="'/customer?id=' + f.customer_id" class="flex items-center gap-md min-w-0 hover:opacity-80">
+          <span :class="avatarCls(f)" class="w-9 h-9 rounded-full flex items-center justify-center font-label text-label-md shrink-0 overflow-hidden">
+            <template x-if="f.photo_url"><img :src="f.photo_url" alt="" loading="lazy" class="w-full h-full object-cover"></template>
+            <span x-show="!f.photo_url" x-text="initials(fullName(f))"></span>
+          </span>
+          <span class="font-title text-title-md truncate" x-text="fullName(f)"></span>
+        </a>
+        <span class="text-body-sm text-on-surface-variant truncate" x-text="followUpWhy(f) + (f.reasons && f.reasons.length > 1 ? ' + ' + (f.reasons.length - 1) + ' more' : '')"></span>
+        <span><span :class="whenCls(f)" class="font-label text-label-md rounded-full px-md py-xs whitespace-nowrap" x-text="whenTag(f)"></span></span>
+        <span class="flex flex-wrap gap-xs">
+          <template x-if="tab !== 'done'">
+            <span class="contents">
+              <template x-for="r in reachLinks(f, f.message)" :key="r.kind">
+                <a :href="r.href" @click="reachTap(r, f.message); f.sent = true" :target="r.kind === 'fb' ? '_blank' : null" rel="noopener" :title="r.label" :aria-label="r.label"
+                   class="w-10 h-10 rounded-full bg-surface-container-low border border-outline-variant hover:border-primary inline-flex items-center justify-center">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true" x-text="r.icon"></span></a>
+              </template>
+            </span>
+          </template>
+          <button x-show="tab !== 'done'" type="button" @click="act(f, 'done')" :class="f.sent ? 'bg-teal text-on-teal' : 'bg-surface-container border border-outline-variant hover:border-primary'"
+                  class="rounded-full px-md min-h-10 font-label text-label-md">Done</button>
+          <button x-show="tab === 'done'" type="button" @click="act(f, 'reopen')" class="font-label text-label-md text-primary underline underline-offset-4 min-h-10">Bring back</button>
+        </span>
+      </div>
+    </template>
+  </section>
+
   <template x-if="loaded && !items.length && !error">
     <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-sm">
       <h2 class="font-headline text-headline-md" x-text="emptyTitle()"></h2>
@@ -93,12 +141,40 @@
 <script>
   function followUpsPage() {
     return {
-      tab: query("tab") || "today", items: [], counts: {}, today: "", loaded: false, error: "", kind: "all",
-      chips: [{ key: "all", label: "All" }, { key: "follow_up_1", label: "4-day" }, { key: "follow_up_2", label: "4-week" },
-              { key: "follow_up_3", label: "4-month" }, { key: "run_out", label: "Running low" }],
-      hasKind(f, k) { return k === "all" || (f.reasons || [f]).some((r) => r.kind === k); },
-      shown() { return this.items.filter((f) => this.tab === "done" || this.hasKind(f, this.kind)); },
-      countKind(k) { return this.items.filter((f) => this.hasKind(f, k)).length; },
+      tab: query("tab") || "today", items: [], counts: {}, today: "", loaded: false, error: "",
+      views: [{ key: "cards", label: "Cards", icon: "grid_view" }, { key: "list", label: "List", icon: "view_list" }],
+      view: savedView("follow-ups", ["cards", "list"], "cards"),
+      setView(v) { this.view = v; rememberView("follow-ups", v); },
+      ...listTools("follow-ups", {
+        filters: [
+          { key: "kind", label: "Type", options: [["follow_up_1", "4-day check-in"], ["follow_up_2", "4-week check-in"], ["follow_up_3", "4-month check-in"],
+                                                   ["run_out", "Running low"], ["win_back", "Gentle hello"], ["birthday", "Birthday"]],
+            get: (f) => (f.reasons || [f]).map((r) => r.kind) },
+          { key: "when", label: "When", options: [["late", "Waiting on you"], ["today", "Today"], ["soon", "Coming up"], ["done", "Done"], ["skipped", "Skipped"]],
+            get(f) { return this.whenKey(f); } },
+          LT.reach,
+          { key: "product", label: "Product", get: (f) => (f.product ? bundle(f.product).title : "") },
+        ],
+        sorts: [
+          { key: "due_on", label: "Due date", type: "date", dir: "asc", get: (f) => (f.done_at || f.due_on) },
+          { key: "name", label: "Name", type: "text", dir: "asc", get: (f) => fullName(f).toLowerCase() },
+          { key: "reasons", label: "Number of reasons", type: "number", dir: "desc", get: (f) => (f.reasons || [f]).length },
+        ],
+        sort: "due_on", dir: "asc",
+      }),
+      ltItems() { return this.items; },
+      shown() { return this.ltApply(this.items); },
+      whenKey(f) {
+        if (this.tab === "done") return f.status === "skipped" ? "skipped" : "done";
+        return f.due_on < this.today ? "late" : f.due_on === this.today ? "today" : "soon";
+      },
+      whenTag(f) {
+        return ({ late: "Waiting on you", today: "Today", soon: fmtDate(f.due_on), done: "Done", skipped: "Skipped" })[this.whenKey(f)];
+      },
+      whenCls(f) {
+        return ({ late: "bg-amber-container text-on-amber-container", today: "bg-teal-container text-on-teal-container", soon: "bg-sky-container text-on-sky-container",
+                  done: "bg-surface-container text-on-surface-variant", skipped: "bg-surface-container text-on-surface-variant" })[this.whenKey(f)];
+      },
       async copyAndDone(f) {
         await copyText(f.message);
         await this.act(f, "done");
@@ -113,7 +189,6 @@
         } catch (e) { this.error = e.message; }
         this.loaded = true;
       },
-      cardTint(i) { return tint(i).card; },
       whenText(f) {
         if (this.tab === "done") return (f.status === "skipped" ? "Skipped · " : "Done · ") + fmtDate(f.done_at || f.due_on);
         if (f.due_on === this.today) return "Today";

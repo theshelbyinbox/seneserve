@@ -1,0 +1,202 @@
+<!--meta {"title": "Bank Expenses", "nav": "money"} -->
+<main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl" x-data="expensesPage()" x-init="load()">
+  <header class="flex flex-col gap-xs pb-lg border-b border-outline-variant">
+    <span class="font-label text-label-md text-primary">Money · Bank Expenses</span>
+    <h1 class="font-display text-display-lg-mobile lg:text-display-lg">Bank expenses</h1>
+    <p class="text-body-md text-on-surface-variant text-pretty">Once a month, let ChatGPT sort your bank statement for you. It turns the PDF into a small spreadsheet file, and SeneServe adds every business expense to your Money page in one go.</p>
+  </header>
+
+  <template x-if="error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" role="alert" x-text="error"></p></template>
+
+  <ol class="flex flex-col gap-lg">
+    <!-- 1. The prompt -->
+    <li class="bg-surface-container-lowest border border-outline-variant rounded-xl p-xl flex flex-col gap-md">
+      <div class="flex items-start gap-md">
+        <span class="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center font-title text-title-md shrink-0" aria-hidden="true">1</span>
+        <div class="flex flex-col gap-xs min-w-0">
+          <h2 class="font-title text-title-lg">Copy the ChatGPT prompt</h2>
+          <p class="text-body-sm text-on-surface-variant text-pretty">It tells ChatGPT which categories you use, so every month comes back sorted the same way.</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-sm">
+        <button type="button" @click="copyText(prompt(), 'Prompt copied. Paste it into ChatGPT.')" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:opacity-90">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">content_copy</span>Copy prompt</button>
+        <button type="button" @click="showPrompt = !showPrompt" :aria-expanded="showPrompt.toString()" class="bg-surface-container-low border border-outline-variant rounded-full px-lg py-sm min-h-11 font-label text-label-md hover:border-primary" x-text="showPrompt ? 'Hide the prompt' : 'Read the prompt'"></button>
+      </div>
+      <textarea x-show="showPrompt" x-cloak readonly rows="16" :value="prompt()" class="field font-mono text-body-sm" aria-label="ChatGPT prompt"></textarea>
+    </li>
+
+    <!-- 2. ChatGPT -->
+    <li class="bg-surface-container-lowest border border-outline-variant rounded-xl p-xl flex flex-col gap-md">
+      <div class="flex items-start gap-md">
+        <span class="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center font-title text-title-md shrink-0" aria-hidden="true">2</span>
+        <div class="flex flex-col gap-xs min-w-0">
+          <h2 class="font-title text-title-lg">Give ChatGPT your statement</h2>
+          <ol class="list-decimal pl-lg text-body-md text-pretty flex flex-col gap-xs">
+            <li>Download last month's statement from your bank as a PDF.</li>
+            <li>Open ChatGPT and start a new chat.</li>
+            <li>Attach the PDF with the paperclip or the plus button.</li>
+            <li>Paste the prompt in the message box and send it.</li>
+            <li>When it's done, download the CSV file it gives you.</li>
+          </ol>
+        </div>
+      </div>
+    </li>
+
+    <!-- 3. Upload -->
+    <li class="bg-surface-container-lowest border border-outline-variant rounded-xl p-xl flex flex-col gap-md">
+      <div class="flex items-start gap-md">
+        <span class="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center font-title text-title-md shrink-0" aria-hidden="true">3</span>
+        <div class="flex flex-col gap-xs min-w-0">
+          <h2 class="font-title text-title-lg">Upload the CSV here</h2>
+          <p class="text-body-sm text-on-surface-variant text-pretty">You'll see everything before it's saved. Personal rows stay out, and uploading the same file twice won't add anything twice.</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-sm">
+        <button type="button" @click="pick()" :disabled="busy" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:opacity-90 disabled:opacity-60">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">upload_file</span>Choose CSV file</button>
+        <a href="/samples/bank-expenses-example.csv" download class="font-label text-label-md text-primary underline underline-offset-4 min-h-11 inline-flex items-center">Download an example file</a>
+      </div>
+
+      <template x-if="rows.length">
+        <div class="flex flex-col gap-md">
+          <div class="flex flex-wrap gap-sm text-body-sm">
+            <span class="bg-teal-container text-on-teal-container rounded-full px-md py-xs font-label text-label-md" x-text="toAdd().length + ' business ' + (toAdd().length === 1 ? 'expense' : 'expenses') + ' · ' + money(total())"></span>
+            <span x-show="personal()" class="bg-surface-container border border-outline-variant rounded-full px-md py-xs font-label text-label-md" x-text="personal() + ' personal or skipped, left out'"></span>
+          </div>
+          <div class="flex flex-wrap gap-xs">
+            <template x-for="c in byCategory()" :key="c.name">
+              <span class="bg-surface-container-low border border-outline-variant rounded-full px-md py-xs text-body-sm" x-text="c.name + ' ' + money(c.cents)"></span>
+            </template>
+          </div>
+          <div class="border border-outline-variant rounded-xl overflow-hidden">
+            <div class="hidden md:grid grid-cols-[96px_minmax(0,1.6fr)_minmax(0,1.3fr)_110px_96px] gap-md px-lg py-sm bg-surface-container-low border-b border-outline-variant font-label text-label-md text-on-surface-variant">
+              <span>Date</span><span>Description</span><span>Category</span><span>Business</span><span class="text-right">Amount</span>
+            </div>
+            <template x-for="(r, i) in rows" :key="i">
+              <div :class="r.skip ? 'opacity-55' : ''" class="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[96px_minmax(0,1.6fr)_minmax(0,1.3fr)_110px_96px] gap-x-md gap-y-xs px-lg py-sm border-b border-outline-variant last:border-b-0 text-body-sm items-center">
+                <span class="tabular-nums text-on-surface-variant md:text-on-surface" x-text="fmtDate(r.date)"></span>
+                <span class="md:hidden text-right tabular-nums font-title" x-text="money(r.cents)"></span>
+                <span class="truncate font-medium md:font-normal" x-text="r.description"></span>
+                <span><span :class="r.skip ? 'bg-surface-container text-on-surface-variant' : 'bg-sky-container text-on-sky-container'" class="rounded-full px-sm py-[2px] font-label text-label-md whitespace-nowrap" x-text="r.skip ? 'Left out: ' + (r.category || 'Personal') : r.categoryName"></span></span>
+                <span class="text-on-surface-variant" x-text="r.skip ? '' : r.businessName"></span>
+                <span class="hidden md:block text-right tabular-nums font-title" x-text="money(r.cents)"></span>
+                <span x-show="r.note" class="col-span-2 md:col-span-5 text-on-surface-variant italic" x-text="r.note"></span>
+              </div>
+            </template>
+          </div>
+          <div class="flex flex-wrap gap-sm">
+            <button type="button" @click="save()" :disabled="busy || !toAdd().length" class="bg-primary text-on-primary rounded-full px-xl py-sm min-h-11 font-label text-label-md hover:opacity-90 disabled:opacity-60"
+                    x-text="'Add ' + toAdd().length + (toAdd().length === 1 ? ' expense' : ' expenses') + ' to Money'"></button>
+            <button type="button" @click="rows = []" class="border border-outline-variant rounded-full px-lg py-sm min-h-11 font-label text-label-md hover:border-primary">Start over</button>
+          </div>
+        </div>
+      </template>
+
+      <div x-show="result" x-cloak class="bg-teal-container text-on-teal-container rounded-xl p-lg flex flex-col gap-sm" role="status">
+        <p class="font-title text-title-md" x-text="result ? resultText() : ''"></p>
+        <a :href="'/money?month=' + (result ? result.month : '')" class="self-start font-label text-label-md underline underline-offset-4">See them on the Money page</a>
+      </div>
+    </li>
+  </ol>
+</main>
+<script>
+  function expensesPage() {
+    return {
+      labels: null, rows: [], busy: false, error: "", result: null, showPrompt: false,
+      async load() {
+        try { const d = await api("/money/month"); this.labels = d.labels; } catch (e) { this.error = e.message; }
+      },
+      cats() { return this.labels ? this.labels.expense : {}; },
+      // Short examples so ChatGPT knows where things go. Starting ideas: set them up with her own spending.
+      prompt() {
+        const examples = {
+          subscriptions: "apps and monthly services, like Canva, ChatGPT, Boards, Shout",
+          shipping: "USPS, UPS, FedEx, Pirate Ship, mailers",
+          samples: "products used as samples, testers or for demos",
+          supplies: "bags, boxes, tissue paper, labels, printer ink, business cards",
+          marketing: "Facebook or Instagram ads, printed flyers, giveaways",
+          events: "SeneGence seminars, conventions, vendor booth fees",
+          travel: "gas, hotels, flights and parking for business trips",
+          meals: "meals with customers or team members",
+          party: "hostess gifts, party snacks and prizes",
+          phone: "cell phone and internet bills",
+          fees: "bank fees, PayPal or Venmo business fees",
+          other: "for the business, but doesn't fit anywhere above",
+        };
+        const list = Object.entries(this.cats()).map(([k, name]) => `- ${name}${examples[k] ? " (" + examples[k] + ")" : ""}`).join("\n");
+        return `I'm a SeneGence distributor (I also sell some Red Aspen). I've attached my bank statement for last month as a PDF. Please sort it for my business bookkeeping and make me a CSV file to download.
+
+Rules:
+1. Only include money going OUT: purchases, payments and fees. Leave out deposits, money coming in, and transfers between my own accounts.
+2. One row per transaction, with exactly this header row:
+Date,Description,Amount,Category,Business,Note
+3. Date: YYYY-MM-DD.
+4. Description: the store or company name, cleaned up (for example "USPS", not "USPS PO 4321 SPRINGFIELD").
+5. Amount: a positive number with no dollar sign, like 12.99.
+6. Category: exactly one of these names:
+${list}
+- Skip (my SeneGence product orders: they're already counted from my SeneGence invoices)
+- Personal (anything that isn't for my business, like groceries, family or personal shopping)
+7. Business: SeneGence, Red Aspen, or Shared (when it helps both). If you aren't sure, use SeneGence.
+8. Note: leave it empty, or write "check me" when you weren't sure about the category.
+9. If you can't tell whether something is business or personal, mark it Personal and write "check me".
+10. Give me the CSV as a file to download, then list the rows you marked "check me" so I can look them over.`;
+      },
+      async pick() {
+        this.error = ""; this.result = null;
+        const text = await pickTextFile();
+        if (text == null) return;
+        const grid = parseCsv(text);
+        const head = (grid.shift() || []).map((h) => h.trim().toLowerCase());
+        const col = (...names) => head.findIndex((h) => names.includes(h));
+        const idx = { date: col("date", "transaction date", "posted date"), description: col("description", "vendor", "merchant", "payee", "name"),
+                      amount: col("amount", "debit", "amount ($)"), category: col("category"), business: col("business"), note: col("note", "notes", "memo") };
+        if (idx.date < 0 || idx.amount < 0) { this.error = "We couldn't find the Date and Amount columns in that file. Please check it came from the ChatGPT prompt above."; return; }
+        const cats = this.cats(), biz = this.labels ? this.labels.business : {};
+        const nameOf = (table, v, fallback) => {
+          const t = String(v || "").trim().toLowerCase();
+          const k = Object.keys(table).find((x) => x === t || table[x].toLowerCase() === t);
+          return k ? table[k] : fallback;
+        };
+        this.rows = grid.map((r) => {
+          const get = (k) => (idx[k] >= 0 ? (r[idx[k]] || "").trim() : "");
+          const category = get("category");
+          const skip = ["personal", "skip", "transfer"].includes(category.toLowerCase());
+          return { date: get("date"), description: get("description"), amount: get("amount"), category, business: get("business"), note: get("note"),
+                   cents: Math.abs(toCents(get("amount"))), skip,
+                   categoryName: nameOf(cats, category, "Other"), businessName: nameOf(biz, get("business"), "SeneGence") };
+        }).filter((r) => r.cents && r.date);
+        if (!this.rows.length) this.error = "That file didn't have any rows with a date and an amount.";
+      },
+      toAdd() { return this.rows.filter((r) => !r.skip); },
+      personal() { return this.rows.length - this.toAdd().length; },
+      total() { return this.toAdd().reduce((s, r) => s + r.cents, 0); },
+      byCategory() {
+        const m = {};
+        for (const r of this.toAdd()) m[r.categoryName] = (m[r.categoryName] || 0) + r.cents;
+        return Object.entries(m).map(([name, cents]) => ({ name, cents })).sort((a, b) => b.cents - a.cents);
+      },
+      async save() {
+        this.busy = true; this.error = "";
+        try {
+          const rows = this.rows.map(({ date, description, amount, category, business, note }) => ({ date, description, amount, category, business, note }));
+          const r = await api("/money/entries/import", { method: "POST", body: { rows } });
+          const months = this.toAdd().map((x) => x.date).sort();
+          const last = months[months.length - 1] || "";
+          const iso = /^\d{4}-\d{2}/.test(last) ? last.slice(0, 7) : "";
+          this.result = { ...r, month: iso };
+          this.rows = [];
+        } catch (e) { this.error = e.message; }
+        this.busy = false;
+      },
+      resultText() {
+        const r = this.result, bits = [];
+        bits.push(r.added === 1 ? "1 expense added." : `${r.added} expenses added.`);
+        if (r.duplicates) bits.push(`${r.duplicates} were already there.`);
+        if (r.closed) bits.push(`${r.closed} fell in a closed month, so they were left out.`);
+        return bits.join(" ");
+      },
+    };
+  }
+</script>

@@ -39,18 +39,16 @@
             <p x-show="c.archived_at" class="text-body-sm text-on-pink-container">Archived. She's hidden from your lists.</p>
           </div>
         </div>
-        <div class="grid grid-cols-2 lg:flex gap-sm">
-          <a x-show="c.phone" :href="'sms:' + (c.phone || '').replace(/[^\d+]/g, '')" class="bg-teal-container text-on-teal-container rounded-full px-lg py-sm min-h-11 inline-flex items-center justify-center gap-sm hover:opacity-90">
-            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">sms</span><span class="font-label text-label-lg">Text</span>
-          </a>
-          <a x-show="c.phone" :href="'tel:' + (c.phone || '').replace(/[^\d+]/g, '')" class="bg-teal-container text-on-teal-container rounded-full px-lg py-sm min-h-11 inline-flex items-center justify-center gap-sm hover:opacity-90">
-            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">call</span><span class="font-label text-label-lg">Call</span>
-          </a>
-          <a x-show="messengerLink()" :href="messengerLink()" target="_blank" rel="noopener" class="bg-sky-container text-on-sky-container rounded-full px-lg py-sm min-h-11 inline-flex items-center justify-center gap-sm hover:opacity-90">
-            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chat</span><span class="font-label text-label-lg">Messenger</span>
-          </a>
-          <a x-show="c.email" :href="'mailto:' + c.email" class="bg-sky-container text-on-sky-container rounded-full px-lg py-sm min-h-11 inline-flex items-center justify-center gap-sm hover:opacity-90">
-            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">mail</span><span class="font-label text-label-lg">Email</span>
+        <div class="flex flex-wrap gap-sm">
+          <template x-for="(r, k) in reachLinks(c, hello())" :key="r.kind">
+            <a :href="r.href" @click="reachTap(r, hello())" :target="r.kind === 'fb' ? '_blank' : null" rel="noopener"
+               :class="k === 0 ? 'bg-primary text-on-primary' : 'bg-surface-container-lowest border border-outline-variant hover:border-primary'"
+               class="rounded-full px-lg py-sm min-h-11 inline-flex items-center justify-center gap-sm hover:opacity-90">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true" x-text="r.icon"></span><span class="font-label text-label-lg" x-text="r.label"></span>
+            </a>
+          </template>
+          <a x-show="c.phone" :href="'tel:' + (c.phone || '').replace(/[^\d+]/g, '')" class="bg-surface-container-lowest border border-outline-variant rounded-full px-lg py-sm min-h-11 inline-flex items-center justify-center gap-sm hover:border-primary">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">call</span><span class="font-label text-label-lg" x-text="'Call ' + c.first_name"></span>
           </a>
         </div>
       </section>
@@ -58,7 +56,7 @@
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-xl items-start">
         <div class="flex flex-col gap-xl">
           <!-- 30% Club -->
-          <section class="bg-sky-container/65 border border-sky/25 rounded-xl p-xl flex flex-col gap-md">
+          <section x-show="REWARDS_ON" class="bg-sky-container/65 border border-sky/25 rounded-xl p-xl flex flex-col gap-md">
             <div class="flex items-center justify-between gap-md">
               <h2 class="font-title text-title-lg">30% Club progress</h2>
               <span x-show="reward" class="font-label text-label-md bg-pink-container text-on-pink-container rounded-full px-md py-xs"
@@ -76,7 +74,7 @@
           </section>
 
           <!-- What she loves -->
-          <section class="bg-teal-container/65 border border-teal/25 rounded-xl p-xl flex flex-col gap-md">
+          <section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-xl flex flex-col gap-md">
             <h2 class="font-headline text-headline-md">What she loves</h2>
             <dl class="flex flex-col gap-md border-t border-outline-variant pt-md">
               <template x-for="row in loves()" :key="row[0]">
@@ -112,7 +110,7 @@
 
         <div class="flex flex-col gap-xl">
           <!-- Purchase history -->
-          <section class="bg-pink-container/65 border border-pink/25 rounded-xl p-xl flex flex-col gap-md">
+          <section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-xl flex flex-col gap-md">
             <h2 class="font-headline text-headline-md">Purchase history</h2>
             <div class="flex flex-col divide-y divide-outline-variant border-t border-outline-variant">
               <template x-for="o in orders" :key="o.id">
@@ -132,7 +130,7 @@
           </section>
 
           <!-- Samples -->
-          <section class="bg-amber-container/65 border border-amber/25 rounded-xl p-xl flex flex-col gap-md">
+          <section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-xl flex flex-col gap-md">
             <div class="flex items-baseline justify-between gap-md">
               <h2 class="font-headline text-headline-md">Samples given</h2>
               <button type="button" @click="sampleOpen = !sampleOpen; $nextTick(() => sampleOpen && $refs.sample.focus())" class="bg-amber-container text-on-amber-container rounded-full px-md py-xs font-label text-label-md">+ Sample</button>
@@ -155,12 +153,12 @@
           </section>
 
           <!-- Follow-up timeline -->
-          <section class="bg-sky-container/65 border border-sky/25 rounded-xl p-xl flex flex-col gap-md">
+          <section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-xl flex flex-col gap-md">
             <h2 class="font-headline text-headline-md">Follow-up timeline</h2>
             <div class="flex flex-col gap-md border-t border-outline-variant pt-md">
               <template x-for="f in followUps" :key="f.id">
-                <div :class="f.status === 'open' ? 'bg-secondary-container border border-primary/20 rounded-lg p-md' : 'px-xs'" class="flex flex-col gap-xs">
-                  <span class="font-label text-label-md" :class="f.status === 'open' ? 'text-primary' : 'text-on-surface-variant'"
+                <div :class="f.status === 'open' ? 'bg-surface-container-lowest border border-outline-variant rounded-lg p-md' : 'px-xs'" class="flex flex-col gap-xs items-start">
+                  <span class="font-label text-label-md" :class="f.status === 'open' ? (f.due_on > today ? 'bg-sky-container text-on-sky-container' : 'bg-amber-container text-on-amber-container') + ' rounded-full px-md py-xs' : 'text-on-surface-variant'"
                         x-text="f.status === 'open' ? (f.due_on > today ? 'Coming up · ' + fmtDate(f.due_on) : f.due_on === today ? 'Coming up · Today' : 'Ready when you are · since ' + fmtDate(f.due_on)) : 'Logged · ' + fmtDate(f.done_at || f.due_on)"></span>
                   <span class="text-body-md" x-text="f.note || followUpLabel(f.kind)"></span>
                 </div>
@@ -209,6 +207,7 @@
                 ["Shipping address", this.c.shipping_address],
                 ["Facebook or Messenger", this.messengerLink() ? "" : this.c.messenger_url]].filter((r) => r[1]);
       },
+      hello() { return this.c ? `Hi ${this.c.first_name}! ` : ""; },
       messengerLink() {
         const m = this.c && this.c.messenger_url;
         if (!m) return "";
