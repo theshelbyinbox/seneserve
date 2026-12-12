@@ -21,6 +21,7 @@ import argparse
 import base64
 import datetime as dt
 import glob
+import random
 import os
 
 D = "dist_mandy"
@@ -54,13 +55,13 @@ P = {
 CUSTOMERS = [
     # Ready to invoice (Make invoice in Square)
     dict(id="lesley", first="Lesley", last="Hart", photo=1, phone="(555) 010-2231", email="lesley.hart@example.com", fb="lesleyhart.demo",
-         birthday="04-18", since=-410, favorites="Bella Hydramatte, Glossy Gloss, Climate Control", skin="Normal to dry",
+         birthday="04-18", since=-700, favorites="Bella Hydramatte, Glossy Gloss, Climate Control", skin="Normal to dry",
          orders=[(-230, ["cc", "bella"], "delivered", True), (-1, ["neo", "gloss", "balm"], "ready", False)]),
     dict(id="jenna", first="Jenna", last="Morales", photo=3, phone="(555) 010-4417", email="jenna.morales@example.com", fb=None,
-         birthday="09-02", since=-200, favorites="Light-Medium tinted moisturizer, Oat Milk ShadowSense", skin="Combination",
+         birthday="09-02", since=-600, favorites="Light-Medium tinted moisturizer, Oat Milk ShadowSense", skin="Combination",
          orders=[(0, ["tint", "oat", "mascara"], "ready", False)]),
     dict(id="priya", first="Priya", last="Raman", photo=2, phone=None, email="priya.raman@example.com", fb=None,
-         birthday="07-21", since=-95, favorites="SeneSerum-C, Facial Resurfacer", skin="Oily",
+         birthday="07-21", since=-260, favorites="SeneSerum-C, Facial Resurfacer", skin="Oily",
          orders=[(-2, ["serumc", "resurfacer"], "ready", False)]),
     # Invoiced, waiting on payment
     dict(id="emily", first="Emily", last="Chen", photo=9, phone="(555) 010-7720", email=None, fb="emilychen.demo",
@@ -68,11 +69,11 @@ CUSTOMERS = [
          orders=[(-3, ["brow", "mascara", "primer"], "invoiced", False)]),
     # Paid, ready to order from SeneGence
     dict(id="mei", first="Mei", last="Lin", photo=4, phone="(555) 010-3385", email="mei.lin@example.com", fb="meilin.demo",
-         birthday="12-28", since=-300, favorites="Advanced SenePlex+ with Retinol, EyeCreme", skin="Normal to dry",
+         birthday="12-28", since=-650, favorites="Advanced SenePlex+ with Retinol, EyeCreme", skin="Normal to dry",
          orders=[(-150, ["retinol"], "delivered", True), (-4, ["retinol", "eyecreme"], "invoiced", True)]),
     # Ordered from SeneGence
     dict(id="anita", first="Anita", last="Desai", photo=5, phone="(555) 010-9012", email="anita.desai@example.com", fb=None,
-         birthday="05-30", since=-500, favorites="Neck Cream, Climate Control", skin="Mature, dry",
+         birthday="05-30", since=-720, favorites="Neck Cream, Climate Control", skin="Mature, dry",
          orders=[(-6, ["neck", "cc"], "ordered", True)]),
     # Shipped, and her 4-day check-in is waiting
     dict(id="rosa", first="Rosa", last="Vega", photo=6, phone="(555) 010-5546", email=None, fb="rosavega.demo",
@@ -80,11 +81,11 @@ CUSTOMERS = [
          orders=[(-9, ["blush", "powder"], "shipped", True)]),
     # Delivered; 4-day check-in due today
     dict(id="grace", first="Grace", last="Kim", photo=7, phone="(555) 010-6678", email="grace.kim@example.com", fb=None,
-         birthday="08-14", since=-700, favorites="NeoTight Eye Serum, Normal-Dry Cleanser", skin="Mature",
+         birthday="08-14", since=-760, favorites="NeoTight Eye Serum, Normal-Dry Cleanser", skin="Mature",
          orders=[(-4, ["neo", "cleanser"], "delivered", True)]),
     # 4-week check-in due today
     dict(id="molly", first="Molly", last="Reed", photo=8, phone="(555) 010-1123", email="molly.reed@example.com", fb="mollyreed.demo",
-         birthday="03-03", since=-120, favorites="Silk Primer, Glossy Gloss", skin="Sensitive",
+         birthday="03-03", since=-420, favorites="Silk Primer, Glossy Gloss", skin="Sensitive",
          orders=[(-28, ["silk", "gloss"], "delivered", True)]),
     # 4-month check-in due
     dict(id="diane", first="Diane", last="Whitaker", photo=10, phone="(555) 010-8834", email="diane.whitaker@example.com", fb=None,
@@ -92,11 +93,11 @@ CUSTOMERS = [
          orders=[(-120, ["evening", "eyecreme"], "delivered", True)]),
     # Running low on her Climate Control
     dict(id="leila", first="Leila", last="Haddad", photo=11, phone="(555) 010-2290", email=None, fb="leilahaddad.demo",
-         birthday="11-19", since=-250, favorites="Climate Control, LipSense Lip Balm", skin="Dry",
+         birthday="11-19", since=-560, favorites="Climate Control, LipSense Lip Balm", skin="Dry",
          orders=[(-62, ["cc", "balm"], "delivered", True)], run_out=("cc", -1)),
     # Win-backs: quiet for a while
     dict(id="maria", first="Maria", last="Santos", photo=12, phone="(555) 010-3347", email="maria.santos@example.com", fb="mariasantos.demo",
-         birthday="01-27", since=-600, favorites="Oat Milk ShadowSense, Black Brown Eyeliner", skin="Normal",
+         birthday="01-27", since=-700, favorites="Oat Milk ShadowSense, Black Brown Eyeliner", skin="Normal",
          orders=[(-300, ["oat", "liner"], "delivered", True), (-132, ["mascara", "oat"], "delivered", True)]),
     dict(id="tasha", first="Tasha", last="Brooks", photo=13, phone=None, email=None, fb="tashabrooks.demo",
          birthday="09-16", since=-800, favorites="Bella Hydramatte, Fooops! Wipes", skin="Combination",
@@ -109,16 +110,58 @@ CUSTOMERS = [
          birthday="12-30", since=-3, favorites="Wants to try LipSense", skin=None, orders=[]),
     # Check-in coming up this week
     dict(id="courtney", first="Courtney", last="Hale", photo=None, phone="(555) 010-6602", email="courtney.hale@example.com", fb="courtneyhale.demo",
-         birthday="05-05", since=-80, favorites="SeneSerum-C", skin="Normal",
+         birthday="05-05", since=-330, favorites="SeneSerum-C", skin="Normal",
          orders=[(-25, ["serumc", "gloss"], "delivered", True)]),
     # Happy and all caught up, birthday this week
     dict(id="natalie", first="Natalie", last="Grant", photo=None, phone="(555) 010-7735", email="natalie.grant@example.com", fb=None,
-         birthday="BDAY_THIS_WEEK", since=-365, favorites="Translucent Loose Powder, Black LashSense", skin="Normal",
+         birthday="BDAY_THIS_WEEK", since=-640, favorites="Translucent Loose Powder, Black LashSense", skin="Normal",
          orders=[(-15, ["powder", "mascara"], "delivered", True)]),
 ]
 STEPS = ["ready", "invoiced", "ordered", "shipped", "delivered"]
 SAMPLES = [("grace", "Climate Control Sample - Strip of 3", -4), ("molly", "Brightening Multi-Vitamin Treatment Individual Sample", -28),
            ("rosa", "Lifting & Firming Neck Cream Individual Sample", -9)]
+
+
+def history(today: dt.date):
+    """Older, finished orders so every month back to Jan 2025 has believable sales.
+    Each customer only buys between joining and a few weeks before her walkthrough orders,
+    so win-backs stay quiet and every story above still reads the same."""
+    rng = random.Random(2026)
+    keys = list(P)
+    windows = []
+    for c in CUSTOMERS:
+        if not c["orders"]:
+            continue
+        first = min(o[0] for o in c["orders"])
+        windows.append((c, c["since"] + 7, first - 21, [k for o in c["orders"] for k in o[1]]))
+    out = []
+    y, m = 2025, 1
+    while (y, m) < (today.year, today.month):
+        lift = {5: 1.15, 11: 1.2, 12: 1.15}.get(m, 1.0)  # Mother's Day and the holidays
+        target = (rng.uniform(820, 1000) if y == today.year else rng.uniform(600, 760)) * lift
+        days_in = (dt.date(y + m // 12, m % 12 + 1, 1) - dt.timedelta(days=1)).day
+        sales, tries = 0, 0
+        while sales < target - 40 and tries < 60:
+            tries += 1
+            sold = dt.date(y, m, rng.randint(1, days_in))
+            off = (sold - today).days
+            ok = [w for w in windows if w[1] <= off <= w[2]]
+            if not ok:
+                continue
+            c, _, _, likes = rng.choice(ok)
+            n = rng.choices([1, 2, 3], weights=[4, 4, 2])[0]
+            picks = []
+            while len(picks) < n:
+                k = rng.choice(likes) if rng.random() < 0.5 else rng.choice(keys)
+                if k not in picks:
+                    picks.append(k)
+            sales += sum(P[k][1] for k in picks)
+            out.append((off, c["id"], picks))
+        m += 1
+        if m == 13:
+            y, m = y + 1, 1
+    out.sort()
+    return out
 
 
 def undo_sql():
@@ -203,6 +246,21 @@ def build(today: dt.date, photos: list[str]):
             a(f"INSERT INTO follow_ups (distributor_id, id, customer_id, order_id, product_id, kind, due_on) VALUES ('{D}', '{last_order[0]}_run_out', '{cid}', '{last_order[0]}', "
               f"(SELECT id FROM products WHERE distributor_id = '{D}' AND master_name = {q(P[key][0])} LIMIT 1), 'run_out', '{day(due)}');")
         a("")
+    # 6. Finished orders from earlier months, numbered just below the walkthrough orders.
+    past = history(today)
+    for i, (offset, who, keys) in enumerate(past):
+        number = 1101 - len(past) + i
+        oid = f"demo_h{number}"
+        sold = day(offset)
+        total = sum(P[k][1] for k in keys) * 100
+        a("INSERT INTO orders (distributor_id, id, number, customer_id, source, sold_on, messaged_at, invoiced_at, ordered_senegence_at, shipped_at, delivered_at, paid_at, subtotal_cents, total_cents, delivery, payment) VALUES ("
+          + ", ".join(q(x) for x in [D, oid, number, "demo_" + who, "app", sold, sold, sold, day(offset + 1), day(offset + 3), day(offset + 6),
+                                       sold, total, total, "shipped", "square_invoice"]) + ");")
+        for j, k in enumerate(keys):
+            name, price = P[k]
+            a(f"INSERT INTO order_items (distributor_id, id, order_id, product_id, name, quantity, unit_price_cents, club_qualifying) VALUES ("
+              f"'{D}', '{oid}_{j}', '{oid}', (SELECT id FROM products WHERE distributor_id = '{D}' AND master_name = {q(name)} LIMIT 1), {q(name)}, 1, {price * 100}, 1);")
+    a("")
     for who, name, off in SAMPLES:
         a(f"INSERT INTO samples (distributor_id, id, customer_id, name, given_on) VALUES ('{D}', 'demo_s_{who}', 'demo_{who}', {q(name)}, '{day(off)}');")
     return "\n".join(out) + "\n"
