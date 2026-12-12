@@ -459,6 +459,14 @@ route("POST", "/api/senegence/import", async (ctx) => {
       if (!customerId && r.newName) {
         const key = r.newName.toLowerCase();
         customerId = made.get(key) ?? null;
+        // Someone added by an earlier upload (or an earlier batch of this one) with the same name.
+        if (!customerId) {
+          const same = await ctx.db.first<{ id: string }>(
+            `SELECT id FROM customers WHERE distributor_id = ?1 AND archived_at IS NULL
+                AND lower(trim(first_name || ' ' || COALESCE(last_name, ''))) = ?2 ORDER BY created_at LIMIT 1`, key,
+          );
+          if (same) { customerId = same.id; made.set(key, same.id); }
+        }
         if (!customerId) {
           const [first, ...rest] = r.newName.split(/\s+/);
           customerId = newId();
