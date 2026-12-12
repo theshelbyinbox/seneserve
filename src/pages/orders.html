@@ -1,5 +1,5 @@
 <!--meta {"title": "Orders", "nav": "orders"} -->
-<main :class="view === 'board' ? 'max-w-none' : 'max-w-6xl'" class="px-lg py-xl lg:p-3xl flex flex-col gap-xl" x-data="ordersPage()" x-init="load()">
+<main :class="view === 'board' ? 'max-w-none' : 'max-w-6xl'" class="px-lg py-xl lg:p-3xl flex flex-col gap-xl" x-data="ordersPage()" x-init="fromLink(); load()">
   <header class="flex flex-col lg:flex-row lg:items-end justify-between gap-lg pb-lg border-b border-outline-variant">
     <div class="flex items-start justify-between gap-md">
       <div>
@@ -45,16 +45,6 @@
 
     </div>
     <!--#include list-tools-->
-    <div x-show="view !== 'board'" class="flex gap-sm overflow-x-auto -mx-lg px-lg lg:mx-0 lg:px-0 lg:flex-wrap pb-xs" role="group" aria-label="Filter by status">
-      <template x-for="f in filters()" :key="f.key">
-        <button type="button" @click="status = f.key; picked = []; load()" :aria-pressed="status === f.key"
-                :class="status === f.key ? 'bg-primary text-on-primary border-primary' : 'bg-surface-container-low border-outline-variant hover:border-primary'"
-                class="border rounded-full px-lg py-sm whitespace-nowrap font-label text-label-md inline-flex items-center gap-xs">
-          <span x-text="f.label"></span>
-          <span class="tabular-nums opacity-70" x-text="counts[f.key] || 0"></span>
-        </button>
-      </template>
-    </div>
   </div>
 
   <template x-if="error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" x-text="error"></p></template>
@@ -302,8 +292,8 @@
 
   <template x-if="loaded && !orders.length && !error && !isCalendar()">
     <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-sm items-start">
-      <h2 class="font-headline text-headline-md" x-text="q || status !== 'all' ? 'No orders here right now' : 'Your orders will live here'"></h2>
-      <p class="text-body-md text-on-surface-variant" x-text="q || status !== 'all' ? 'Try another search or status.' : 'Start a New Order and it will show up here, with each step on its way to her.'"></p>
+      <h2 class="font-headline text-headline-md" x-text="q || ltCount() ? 'No orders here right now' : 'Your orders will live here'"></h2>
+      <p class="text-body-md text-on-surface-variant" x-text="q || ltCount() ? 'Try another search or filter.' : 'Start a New Order and it will show up here, with each step on its way to her.'"></p>
     </section>
   </template>
 
@@ -337,7 +327,7 @@
   function ordersPage() {
     const today = isoDay(new Date());
     return {
-      q: "", status: query("status") || "all", orders: [], counts: {}, loaded: false, error: "",
+      q: "", status: "all", orders: [], counts: {}, loaded: false, error: "",
       selecting: false, picked: [], bulkStep: "ordered", busy: false,
       views: ORDER_VIEWS,
       view: savedView("orders", ORDER_VIEWS.map((v) => v.key), "cards"),
@@ -360,6 +350,8 @@
       }),
       ltItems() { return this.orders; },
       today, cursor: today, selectedDay: today, more: {},
+      // A link like /orders?status=messaged (the Today "To invoice" tile) picks that step in Filter.
+      fromLink() { const s = query("status"); if (ORDER_STEPS.includes(s)) this.ltSet("step", s); },
       filters() {
         return [{ key: "all", label: "All" }, ...ORDER_STEPS.map((k) => ({ key: k, label: STEP_STYLE[k].long }))];
       },

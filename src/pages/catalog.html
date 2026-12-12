@@ -85,15 +85,8 @@
     </div>
   </section>
 
-  <!-- Search and categories stay in reach while she scrolls -->
+  <!-- Views, filters and sorting stay in reach while she scrolls -->
   <div class="sticky top-0 z-10 -mx-lg px-lg lg:-mx-3xl lg:px-3xl py-sm bg-surface/95 backdrop-blur border-b border-outline-variant flex flex-col gap-sm">
-    <div class="flex gap-sm overflow-x-auto pb-xs" role="group" aria-label="Filter by category">
-      <template x-for="c in ['All', ...categories]" :key="c">
-        <button type="button" @click="category = c; load()" :aria-pressed="category === c"
-                :class="category === c ? 'bg-primary text-on-primary border-primary' : 'bg-surface-container-low border-outline-variant hover:border-primary'"
-                class="border rounded-full px-lg py-sm whitespace-nowrap font-label text-label-md" x-text="c + (counts[c] ? ' ' + counts[c] : '')"></button>
-      </template>
-    </div>
     <div class="flex items-center gap-sm flex-wrap">
       <div role="group" aria-label="Choose a view" class="inline-flex bg-surface-container-low border border-outline-variant rounded-full p-xs">
         <template x-for="v in views" :key="v.key">
@@ -189,8 +182,8 @@
 
   <template x-if="loaded && !products.length && !error">
     <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-sm items-start">
-      <h2 class="font-headline text-headline-md" x-text="q || category !== 'All' ? 'Nothing matches that yet' : 'Your catalog starts here'"></h2>
-      <p class="text-body-md text-on-surface-variant" x-text="q || category !== 'All' ? 'Try another search or category.' : 'Import your Square items, or add products one at a time.'"></p>
+      <h2 class="font-headline text-headline-md" x-text="q || ltCount() ? 'Nothing matches that yet' : 'Your catalog starts here'"></h2>
+      <p class="text-body-md text-on-surface-variant" x-text="q || ltCount() ? 'Try another search or filter.' : 'Import your Square items, or add products one at a time.'"></p>
     </section>
   </template>
 
@@ -260,6 +253,7 @@
       rowsShown: 60,
       ...listTools("catalog", {
         filters: [
+          { key: "category", label: "Category", get: (p) => p.category || "Other" },
           LT.money("price", "Price", (p) => p.price_cents),
           { key: "pv", label: "PV", options: [["yes", "Has PV"], ["no", "No PV yet"]], get: (p) => (p.pv_x100 ? "yes" : "no") },
           { key: "cost", label: "Your cost", options: [["yes", "Known"], ["no", "Not known yet"]], get: (p) => (p.wholesale_cents ? "yes" : "no") },
@@ -281,10 +275,11 @@
       groups() {
         const list = this.ltApply(this.products);
         // Cards, a search or a chosen category show one open list; otherwise one section per category.
-        if (this.view === "cards" || this.q || this.category !== "All") return [{ name: this.category !== "All" ? this.category : "Results", items: list }];
+        const picked = this.lt.vals.category;
+        if (this.view === "cards" || this.q || picked) return [{ name: picked || "Results", items: list }];
         return this.categories.map((c) => ({ name: c, items: list.filter((p) => (p.category || "Other") === c) })).filter((g) => g.items.length);
       },
-      isOpen(name) { return name === "Results" || this.category !== "All" || !!this.open[name]; },
+      isOpen(name) { return name === "Results" || !!this.lt.vals.category || !!this.open[name]; },
       toggle(name) { this.open = { ...this.open, [name]: !this.open[name] }; },
       limitFor(name) { return this.more[name] || 24; },
       async loadTidy() { try { this.tidy = await api("/products/tidy"); } catch { this.tidy = null; } },
@@ -323,7 +318,7 @@
       },
       openNew() {
         this.formError = "";
-        this.editing = { master_name: "", price: "", days_to_reorder: "", category: this.category !== "All" ? this.category : "",
+        this.editing = { master_name: "", price: "", days_to_reorder: "", category: this.lt.vals.category || "",
                          sku: "", line: "", shade: "", square_name: "", senegence_name: "", counts_toward_club: true, is_mini: false, hidden: false,
                          pv: "", cost: "" };
         this.$nextTick(() => this.$refs.pname && this.$refs.pname.focus());
