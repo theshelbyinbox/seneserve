@@ -1,7 +1,6 @@
 <!--meta {"title": "Money", "nav": "money"} -->
 <main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl" x-data="moneyPage()" x-init="init()">
   <header class="flex flex-col gap-xs pb-lg border-b border-outline-variant">
-    <span class="font-label text-label-md text-primary no-print">Numbers · Money</span>
     <div class="flex items-end justify-between gap-md">
       <h1 class="font-display text-display-lg-mobile lg:text-display-lg">Money</h1>
       <button type="button" @click="openSettings()" class="no-print bg-surface-container-low border border-outline-variant rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs hover:border-primary shrink-0">
@@ -101,6 +100,7 @@
         <button type="button" @click="newEntry('cost_of_sales')" class="bg-surface-container-low border border-outline-variant rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:border-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>Red Aspen order</button>
         <button type="button" @click="formError = ''; sure = false; payout = { paid_on: defaultDate(), amount: '', description: '' }" class="bg-surface-container-low border border-outline-variant rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:border-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>Payout</button>
         <button type="button" @click="formError = ''; sure = false; mile = { driven_on: defaultDate(), miles: '', purpose: '' }" class="bg-surface-container-low border border-outline-variant rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:border-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>Miles</button>
+        <a href="/expenses" class="bg-surface-container-low border border-outline-variant rounded-full px-lg py-sm min-h-11 inline-flex items-center gap-xs font-label text-label-md hover:border-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">upload_file</span>Upload bank expenses</a>
       </div>
 
       <!-- Entries -->

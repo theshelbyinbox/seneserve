@@ -49,7 +49,7 @@
             <span :class="avatarCls(c)" class="w-11 h-11 rounded-full flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(c))"></span>
             <span class="flex flex-col gap-xs min-w-0 flex-1">
               <span class="font-title text-title-md truncate" x-text="fullName(c)"></span>
-              <span class="text-body-sm" :class="c.club_ready ? 'text-on-pink-container font-medium' : 'text-on-surface-variant'"
+              <span x-show="REWARDS_ON" class="text-body-sm" :class="c.club_ready ? 'text-on-pink-container font-medium' : 'text-on-surface-variant'"
                     x-text="c.club_ready ? '30% off reward ready' : Math.min(c.club_items, setup.club.needed) + ' of ' + setup.club.needed + ' toward 30% Club'"></span>
             </span>
             <span x-show="customer && customer.id === c.id" class="material-symbols-outlined icon-filled text-primary" aria-hidden="true">check_circle</span>
@@ -62,7 +62,7 @@
     <!-- Step 2: products -->
     <section x-show="step === 2" class="flex flex-col gap-lg">
       <!-- Her reward, one tap away while she picks products (also on the next step) -->
-      <label x-show="reward" x-cloak class="bg-pink-container/70 border border-pink/30 rounded-xl px-lg py-md flex items-center justify-between gap-md cursor-pointer">
+      <label x-show="REWARDS_ON && reward" x-cloak class="bg-pink-container/70 border border-pink/30 rounded-xl px-lg py-md flex items-center justify-between gap-md cursor-pointer">
         <span class="flex items-center gap-md min-w-0">
           <span class="material-symbols-outlined icon-filled text-on-pink-container" aria-hidden="true">favorite</span>
           <span class="flex flex-col min-w-0">
@@ -135,14 +135,14 @@
           </div>
         </template>
         <p x-show="!lines.length" class="bg-surface-container-low border border-dashed border-outline-variant rounded-xl p-lg text-body-md text-on-surface-variant">Nothing added yet. Choose a product above.</p>
-        <p class="text-body-sm text-on-surface-variant text-pretty" x-text="'Every item counts toward the 30% Club except items discounted more than ' + setup.club.maxItemDiscountPct + '%, minis under ' + money(setup.club.miniUnderCents) + ', and free items.'"></p>
+        <p x-show="REWARDS_ON" class="text-body-sm text-on-surface-variant text-pretty" x-text="'Every item counts toward the 30% Club except items discounted more than ' + setup.club.maxItemDiscountPct + '%, minis under ' + money(setup.club.miniUnderCents) + ', and free items.'"></p>
       </div>
     </section>
 
     <!-- Step 3: extras -->
     <section x-show="step === 3" class="grid grid-cols-1 lg:grid-cols-2 gap-xl items-start">
       <div class="flex flex-col gap-xl">
-        <div class="bg-pink-container/65 border border-pink/25 rounded-xl p-xl flex flex-col gap-md">
+        <div x-show="REWARDS_ON" class="bg-pink-container/65 border border-pink/25 rounded-xl p-xl flex flex-col gap-md">
           <h2 class="font-headline text-headline-md">30% Club reward</h2>
           <template x-if="reward">
             <label class="flex items-start gap-md cursor-pointer">
@@ -189,7 +189,7 @@
           <p class="text-body-sm text-on-surface-variant">Optional, so you can see which parties and sales brought orders in.</p>
         </div>
       </div>
-      <fieldset class="bg-amber-container/65 border border-amber/25 rounded-xl p-xl flex flex-col gap-md">
+      <fieldset x-show="REWARDS_ON" class="bg-amber-container/65 border border-amber/25 rounded-xl p-xl flex flex-col gap-md">
         <legend class="sr-only">Gift with purchase</legend>
         <h2 class="font-headline text-headline-md" aria-hidden="true">Gift with purchase</h2>
         <p class="text-body-sm text-on-surface-variant" x-text="'This order is ' + money(merchTotal()) + (suggestedTier() ? ', so the ' + money(suggestedTier().min_cents) + ' gift fits.' : '. Gifts start at ' + (setup.tiers[0] ? money(setup.tiers[0].min_cents) : '$50') + '.')"></p>
@@ -346,7 +346,7 @@
           const d = await api(`/customers/${c.id}`);
           this.customer = { ...c, ...d.customer };
           this.reward = d.reward;
-          this.useReward = !!d.reward;
+          this.useReward = REWARDS_ON && !!d.reward;
         } catch (e) { toast(e.message); }
       },
       async addCustomer() {
@@ -446,7 +446,7 @@
       next() {
         this.error = "";
         if (this.step === 2 && !this.giftTouched) {
-          const t = this.suggestedTier(); this.giftTier = t ? t.min_cents : null; this.giftTouched = true;
+          const t = REWARDS_ON && this.suggestedTier(); this.giftTier = t ? t.min_cents : null; this.giftTouched = true;
         }
         if (this.step < 5) { this.step++; window.scrollTo({ top: 0 }); return; }
         this.save();

@@ -224,11 +224,13 @@ route("GET", "/api/today", async (ctx) => {
         GROUP BY c.id ORDER BY MAX(r.earned_on) DESC LIMIT 50`,
       s.today,
     ),
-    ctx.db.first<{ orders: number; sales: number; new_faces: number; last_sales_to_date: number }>(
+    ctx.db.first<{ orders: number; sales: number; new_faces: number; last_sales_to_date: number; to_invoice: number }>(
       `SELECT (SELECT COUNT(*) FROM orders WHERE distributor_id = ?1 AND substr(sold_on, 1, 7) = ?2 AND source != 'senegence_web') AS orders,
               (SELECT COALESCE(SUM(total_cents), 0) FROM orders WHERE distributor_id = ?1 AND substr(sold_on, 1, 7) = ?2 AND source != 'senegence_web') AS sales,
               (SELECT COUNT(*) FROM customers WHERE distributor_id = ?1 AND archived_at IS NULL AND substr(COALESCE(customer_since, created_at), 1, 7) = ?2) AS new_faces,
-              (SELECT COALESCE(SUM(total_cents), 0) FROM orders WHERE distributor_id = ?1 AND sold_on BETWEEN ?3 AND ?4 AND source != 'senegence_web') AS last_sales_to_date`,
+              (SELECT COALESCE(SUM(total_cents), 0) FROM orders WHERE distributor_id = ?1 AND sold_on BETWEEN ?3 AND ?4 AND source != 'senegence_web') AS last_sales_to_date,
+              (SELECT COUNT(*) FROM orders WHERE distributor_id = ?1 AND source != 'senegence_web' AND paid_at IS NULL AND invoiced_at IS NULL
+                  AND ordered_senegence_at IS NULL AND shipped_at IS NULL AND delivered_at IS NULL) AS to_invoice`,
       month, lastMonth.from, lastMonth.to,
     ),
     // What sold most this month (names as sold, gift cards and fees left out).

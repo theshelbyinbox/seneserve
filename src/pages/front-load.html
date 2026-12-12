@@ -1,9 +1,9 @@
 <!--meta {"title": "Front-Load Day", "nav": "front-load"} -->
 <main class="px-lg py-xl lg:p-3xl max-w-5xl flex flex-col gap-xl" x-data="frontLoadPage()" x-init="load()">
   <header class="flex flex-col gap-xs pb-lg border-b border-outline-variant">
-    <span class="font-label text-label-md text-primary">SeneGence · Front-Load Day</span>
+    <span class="font-label text-label-md text-primary">Orders · Front-Load Day</span>
     <h1 class="font-display text-display-lg-mobile lg:text-display-lg">Front-Load Day</h1>
-    <p class="text-body-md text-on-surface-variant text-pretty">Everything for your big order in one place: who has a reward waiting, who is due for a refill, and how close your order is to the next discount.</p>
+    <p class="text-body-md text-on-surface-variant text-pretty" x-text="REWARDS_ON ? 'Everything for your big order in one place: who has a reward waiting, who is due for a refill, and how close your order is to the next discount.' : 'Everything for your big order in one place: who is due for a refill, and how close your order is to the next discount.'"></p>
   </header>
 
   <template x-if="error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" role="alert" x-text="error"></p></template>
@@ -81,7 +81,7 @@
       </section>
 
       <!-- 30% rewards -->
-      <section class="flex flex-col gap-sm" aria-labelledby="rewards-title">
+      <section x-show="REWARDS_ON" class="flex flex-col gap-sm" aria-labelledby="rewards-title">
         <div class="flex items-baseline justify-between gap-md">
           <h2 id="rewards-title" class="font-title text-title-lg">30% off waiting</h2>
           <a href="/club" class="font-label text-label-md text-primary underline underline-offset-2">30% Club</a>

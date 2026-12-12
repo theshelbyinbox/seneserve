@@ -1,4 +1,10 @@
 // Shared helpers for every SeneServe page. Alpine.js runs the interactivity.
+
+/**
+ * Rewards (the 30% Club and Gifts & Boxes) are tucked away for now. Everything still runs behind the scenes;
+ * set this to true to bring the menu item's pages, cards and tags back into view.
+ */
+window.REWARDS_ON = false;
 window.api = async function api(path, options = {}) {
   let res;
   try {

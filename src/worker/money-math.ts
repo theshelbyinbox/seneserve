@@ -8,8 +8,42 @@ export const COST_CATEGORIES: Record<string, string> = {
 };
 export const EXPENSE_CATEGORIES: Record<string, string> = {
   subscriptions: "Subscriptions", shipping: "Shipping", events: "Events and seminars", travel: "Travel",
-  meals: "Meals", party: "Party", supplies: "Supplies", other: "Other",
+  meals: "Meals", party: "Party", supplies: "Supplies", samples: "Samples and demo products",
+  marketing: "Marketing and ads", phone: "Phone and internet", fees: "Bank and card fees", other: "Other",
 };
+
+/**
+ * Reads one row of a bank-statement CSV (Date, Description, Amount, Category, Business, Note) into an expense.
+ * Category and Business can be the name she sees ("Marketing and ads") or the short key. Returns null for a
+ * row to leave out: Personal, money coming in, or a row without a date and amount.
+ */
+export function expenseFromCsv(r: Record<string, string>): { on_date: string; vendor: string; amount_cents: number; category: string; business: string; note: string } | "personal" | null {
+  const find = (table: Record<string, string>, v: string) => {
+    const t = v.trim().toLowerCase();
+    if (!t) return "";
+    return Object.keys(table).find((k) => k === t || table[k].toLowerCase() === t) ?? "";
+  };
+  const cat = (r.category ?? "").trim().toLowerCase();
+  if (cat === "personal" || cat === "skip" || cat === "transfer") return "personal";
+  const on_date = toIsoDate(r.date ?? "");
+  const amount = Number(String(r.amount ?? "").replace(/[$,\s()]/g, ""));
+  if (!on_date || !Number.isFinite(amount) || amount === 0) return null;
+  return {
+    on_date, vendor: (r.description ?? "").trim().slice(0, 80), amount_cents: Math.round(Math.abs(amount) * 100),
+    category: find(EXPENSE_CATEGORIES, r.category ?? "") || "other",
+    business: find(BUSINESSES, r.business ?? "") || "senegence", note: (r.note ?? "").trim().slice(0, 500),
+  };
+}
+
+/** "2026-11-03", "11/3/2026" or "11/03/26" -> "2026-11-03" (or "" when it isn't a date). */
+export function toIsoDate(v: string): string {
+  const s = v.trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
+  if (m) return `${m[3].length === 2 ? "20" + m[3] : m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
+  return "";
+}
 export const BUSINESSES: Record<string, string> = { senegence: "SeneGence", red_aspen: "Red Aspen", shared: "Shared" };
 
 export const categoriesFor = (kind: string): Record<string, string> | null =>

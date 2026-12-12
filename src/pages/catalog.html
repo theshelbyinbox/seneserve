@@ -135,7 +135,7 @@
               <span x-show="p.square_name && p.square_name !== p.master_name" class="bg-surface-container-lowest/80 border border-outline-variant rounded-full px-sm py-[2px] truncate max-w-full" x-text="'Square: ' + p.square_name"></span>
               <span x-show="!p.active" class="bg-surface-container border border-outline-variant rounded-full px-sm py-[2px]">Archived</span>
             </p>
-            <label class="flex items-center justify-between gap-md cursor-pointer">
+            <label x-show="REWARDS_ON" class="flex items-center justify-between gap-md cursor-pointer">
               <span class="font-label text-label-md">Counts toward 30% Club</span>
               <span class="relative inline-flex">
                 <input type="checkbox" class="peer sr-only" :checked="!!p.counts_toward_club" @change="toggleClub(p, $event.target.checked)">

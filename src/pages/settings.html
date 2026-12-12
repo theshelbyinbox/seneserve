@@ -75,7 +75,7 @@
           </div>
         </section>
 
-        <section class="bg-pink-container/65 border border-pink/25 rounded-xl p-xl flex flex-col gap-md">
+        <section x-show="REWARDS_ON" class="bg-pink-container/65 border border-pink/25 rounded-xl p-xl flex flex-col gap-md">
           <h2 class="font-headline text-headline-md">Loyalty rules</h2>
           <div class="grid grid-cols-3 gap-sm">
             <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Items</span><input x-model.number="f.rules.club_items_needed" type="number" min="1" class="field"></label>
@@ -91,7 +91,7 @@
       </div>
 
       <div class="flex flex-col gap-xl">
-        <section id="gift-tiers" class="bg-amber-container/65 border border-amber/25 rounded-xl p-xl flex flex-col gap-md">
+        <section id="gift-tiers" x-show="REWARDS_ON" class="bg-amber-container/65 border border-amber/25 rounded-xl p-xl flex flex-col gap-md">
           <h2 class="font-headline text-headline-md">Gift tiers</h2>
           <template x-for="(t, i) in f.tiers" :key="t.key">
             <div class="grid grid-cols-[84px_1fr_76px_auto] gap-sm items-center">
@@ -110,7 +110,7 @@
         <section class="bg-sky-container/65 border border-sky/25 rounded-xl p-xl flex flex-col gap-md">
           <h2 class="font-headline text-headline-md">Message wording</h2>
           <p class="text-body-sm text-on-surface-variant">Use {first_name}, {product} and {expires_on}, and SeneServe fills them in. You can still change each message before you send it.</p>
-          <template x-for="k in templateKinds" :key="k[0]">
+          <template x-for="k in templateKinds.filter((t) => REWARDS_ON || !t[0].startsWith('club'))" :key="k[0]">
             <label class="flex flex-col gap-xs"><span class="font-label text-label-md" x-text="k[1]"></span>
               <textarea x-model="f.templates[k[0]]" rows="4" class="field"></textarea></label>
           </template>
