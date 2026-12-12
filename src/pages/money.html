@@ -109,14 +109,32 @@
         <p x-show="shownEntries().length && !m.closed_at" class="text-body-sm text-on-surface-variant -mt-xs">Added one by mistake? Tap it to change it or delete it.</p>
         <p x-show="shownEntries().length && m.closed_at" class="text-body-sm text-on-surface-variant -mt-xs">This month is closed. Reopen it at the bottom of the page to change anything.</p>
         <p x-show="!shownEntries().length" class="text-body-md text-on-surface-variant">Nothing typed in yet for this month. Square sales, SeneGence orders and gifts count on their own.</p>
-        <div x-show="shownEntries().length" class="bg-surface-container-lowest border border-outline-variant rounded-xl divide-y divide-outline-variant">
-          <template x-for="e in shownEntries()" :key="e.id">
+        <div x-show="shownEntries().length" class="flex flex-col gap-sm">
+          <div role="group" aria-label="Choose a view" class="self-start inline-flex bg-surface-container-low border border-outline-variant rounded-full p-xs">
+            <template x-for="v in [['list', 'List', 'view_list'], ['category', 'By category', 'folder_open']]" :key="v[0]">
+              <button type="button" @click="entryView = v[0]; rememberView('money', v[0])" :aria-pressed="entryView === v[0]"
+                      :class="entryView === v[0] ? 'bg-primary text-on-primary' : 'text-on-surface-variant hover:text-on-surface'"
+                      class="rounded-full px-md py-xs min-h-9 inline-flex items-center gap-xs">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true" x-text="v[2]"></span><span class="font-label text-label-md" x-text="v[1]"></span>
+              </button>
+            </template>
+          </div>
+          <!--#include list-tools-->
+        </div>
+        <template x-for="g in entryGroups()" :key="g.name">
+        <div x-show="g.items.length" class="flex flex-col gap-xs">
+        <div x-show="g.name" class="flex items-baseline justify-between gap-md px-xs pt-sm"><h4 class="font-title text-title-md" x-text="g.name"></h4><span class="text-body-sm tabular-nums text-on-surface-variant" x-text="money(g.items.reduce((t, e) => t + e.amount_cents, 0))"></span></div>
+        <div class="bg-surface-container-lowest border border-outline-variant rounded-xl divide-y divide-outline-variant">
+          <template x-for="e in g.items" :key="e.id">
             <button type="button" @click="editEntry(e)" :disabled="!!m.closed_at" class="w-full p-md flex items-center gap-md text-left hover:bg-surface-container-low disabled:hover:bg-transparent">
               <span class="w-9 h-9 rounded-full flex items-center justify-center shrink-0" :class="kindStyle(e.kind)">
                 <span class="material-symbols-outlined text-[18px]" aria-hidden="true" x-text="e.kind === 'income' ? 'south_west' : e.kind === 'cost_of_sales' ? 'inventory_2' : 'north_east'"></span></span>
               <span class="flex-1 min-w-0 flex flex-col">
                 <span class="font-title text-title-md truncate" x-text="e.vendor || label(e)"></span>
-                <span class="text-body-sm text-on-surface-variant truncate" x-text="fmtDate(e.on_date) + ' · ' + label(e) + ' · ' + m.labels.business[e.business] + (e.confirmed === 0 ? ' · not checked yet' : '')"></span>
+                <span class="flex items-center gap-xs flex-wrap text-body-sm text-on-surface-variant"><span x-text="fmtDate(e.on_date)"></span>
+                  <span :class="kindStyle(e.kind)" class="rounded-full px-sm py-[1px] font-label text-label-md whitespace-nowrap" x-text="label(e)"></span>
+                  <span class="bg-surface-container border border-outline-variant rounded-full px-sm py-[1px] font-label text-label-md whitespace-nowrap" x-text="m.labels.business[e.business]"></span>
+                  <span x-show="e.confirmed === 0" class="bg-amber-container text-on-amber-container rounded-full px-sm py-[1px] font-label text-label-md whitespace-nowrap">Not checked yet</span></span>
               </span>
               <span x-show="e.receipt_photo_id" class="material-symbols-outlined text-[18px] text-on-surface-variant" aria-label="Has a receipt">receipt</span>
               <span class="font-title text-title-md tabular-nums shrink-0" x-text="(e.kind === 'income' ? '+' : '-') + money(e.amount_cents)"></span>
@@ -124,6 +142,8 @@
             </button>
           </template>
         </div>
+        </div>
+        </template>
       </section>
 
       <!-- Payouts -->
@@ -548,7 +568,33 @@
       },
       defaultDate() { return this.m.month === this.m.today.slice(0, 7) ? this.m.today : this.m.month + "-01"; },
       toConfirm() { return this.m.entries.filter((e) => e.confirmed === 0); },
-      shownEntries() { return this.m.entries.filter((e) => e.confirmed >= 0); },
+      shownEntries() { return this.m ? this.m.entries.filter((e) => e.confirmed >= 0) : []; },
+      entryView: savedView("money", ["list", "category"], "list"),
+      ...listTools("money-entries", {
+        filters: [
+          { key: "kind", label: "Type", options: [["expense", "Expense"], ["income", "Money in"], ["cost_of_sales", "Product cost"]], get: (e) => e.kind },
+          { key: "category", label: "Category", options() { const l = this.m ? this.m.labels : {}; return ["income", "cost_of_sales", "expense"].flatMap((k) => Object.entries(l[k] || {}).map(([c, n]) => [k + ":" + c, n])); },
+            get: (e) => e.kind + ":" + e.category },
+          { key: "business", label: "Business", options() { return Object.entries(this.m ? this.m.labels.business : {}); }, get: (e) => e.business },
+          { key: "checked", label: "Checked", options: [["yes", "Checked"], ["no", "Not checked yet"]], get: (e) => (e.confirmed === 0 ? "no" : "yes") },
+          { key: "receipt", label: "Receipt", options: [["yes", "Has a receipt"], ["no", "No receipt"]], get: (e) => (e.receipt_photo_id ? "yes" : "no") },
+          LT.money("amount", "Amount", (e) => e.amount_cents),
+        ],
+        sorts: [
+          { key: "on_date", label: "Date", type: "date", dir: "desc", get: (e) => e.on_date },
+          { key: "amount", label: "Amount", type: "number", dir: "desc", get: (e) => e.amount_cents },
+          { key: "vendor", label: "Description", type: "text", dir: "asc", get(e) { return (e.vendor || this.label(e)).toLowerCase(); } },
+        ],
+        sort: "on_date", dir: "desc",
+      }),
+      ltItems() { return this.shownEntries(); },
+      entryGroups() {
+        const list = this.ltApply(this.shownEntries());
+        if (this.entryView !== "category") return [{ name: "", items: list }];
+        const groups = {};
+        for (const e of list) (groups[this.label(e)] ||= []).push(e);
+        return Object.entries(groups).map(([name, items]) => ({ name, items })).sort((a, b) => b[1] - a[1] || a.name.localeCompare(b.name));
+      },
       label(e) { return (this.m.labels[e.kind] || {})[e.category] || e.category; },
       kindWord(k) { return k === "income" ? "money in" : k === "cost_of_sales" ? "a product cost" : "an expense"; },
       kindStyle(k) { return k === "income" ? "bg-teal-container text-on-teal-container" : k === "cost_of_sales" ? "bg-amber-container text-on-amber-container" : "bg-sky-container text-on-sky-container"; },

@@ -38,7 +38,7 @@
           <template x-for="(g, i) in awards" :key="g.id">
             <label class="py-md flex items-center justify-between gap-md cursor-pointer">
               <span class="flex items-center gap-md min-w-0">
-                <span :class="avatarCls(g)" class="w-10 h-10 rounded-full flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(g))"></span>
+                <span :class="avatarCls(g)" class="w-10 h-10 rounded-full flex items-center justify-center font-title text-title-md shrink-0 overflow-hidden"><template x-if="g.photo_url"><img :src="g.photo_url" alt="" loading="lazy" class="w-full h-full object-cover"></template><span x-show="!g.photo_url" x-text="initials(fullName(g))"></span></span>
                 <span class="min-w-0">
                   <span class="block font-title text-title-md" x-text="shortName(g) + ' · ' + money(g.total_cents)"></span>
                   <span class="block text-body-sm text-on-surface-variant" x-text="money(g.tier_cents) + '+ Tier · ' + g.gift"></span>

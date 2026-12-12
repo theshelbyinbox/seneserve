@@ -44,7 +44,9 @@
 
           <div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-xl flex flex-col gap-lg">
             <div class="flex items-center gap-md">
-              <span class="w-12 h-12 rounded-full flex items-center justify-center font-title text-title-md shrink-0" :class="tint(current().customer_id).avatar" x-text="initials(fullName(current()))"></span>
+              <span class="w-12 h-12 rounded-full flex items-center justify-center font-title text-title-md shrink-0 overflow-hidden" :class="avatarCls(current())">
+                <template x-if="current().photo_url"><img :src="current().photo_url" alt="" class="w-full h-full object-cover"></template>
+                <span x-show="!current().photo_url" x-text="initials(fullName(current()))"></span></span>
               <div class="flex flex-col min-w-0">
                 <a :href="'/customer?id=' + current().customer_id" class="font-headline text-headline-md truncate hover:underline" x-text="fullName(current())"></a>
                 <span class="text-body-sm text-on-surface-variant" x-text="current().last_check_in ? 'Last check-in ' + fmtDate(current().last_check_in.checked_on, true) + ' (' + current().last_check_in.outcome + ')' : 'No check-ins logged yet'"></span>
@@ -90,9 +92,13 @@
             <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Your note</span>
               <textarea x-model="message" rows="4" class="field"></textarea></label>
             <div class="flex items-center gap-md flex-wrap">
-              <button type="button" @click="copyText(message)" class="bg-surface-container-low border border-outline-variant rounded-full px-lg py-xs min-h-10 font-label text-label-md hover:border-primary inline-flex items-center gap-xs"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">content_copy</span>Copy</button>
-              <a x-show="current().phone" :href="smsLink(current().phone, message)" class="font-label text-label-md text-primary underline underline-offset-4">Text it</a>
-              <a x-show="messengerHref(current().messenger_url)" :href="messengerHref(current().messenger_url)" target="_blank" rel="noopener" class="font-label text-label-md text-primary underline underline-offset-4">Messenger</a>
+<template x-for="(r, k) in reachLinks(current(), message)" :key="r.kind">
+                <a :href="r.href" @click="reachTap(r, message)" :target="r.kind === 'fb' ? '_blank' : null" rel="noopener"
+                   :class="k === 0 ? 'bg-surface-container-lowest border border-outline-variant hover:border-primary' : 'bg-surface-container-lowest border border-outline-variant hover:border-primary'"
+                   class="rounded-full px-lg py-sm min-h-10 font-label text-label-md inline-flex items-center gap-xs">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true" x-text="r.icon"></span><span x-text="r.label"></span></a>
+              </template>
+              <button type="button" @click="copyText(message)" class="bg-surface-container-low border border-outline-variant rounded-full px-lg py-sm min-h-10 font-label text-label-md hover:border-primary inline-flex items-center gap-xs"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">content_copy</span>Copy message</button>
             </div>
             <label class="flex flex-col gap-xs"><span class="font-label text-label-md">Note for her card (optional)</span>
               <input x-model="note" type="text" placeholder="Loved the sample, wants Moca Java next" class="field"></label>

@@ -139,7 +139,8 @@ for (const file of readdirSync(pagesDir).filter((f) => f.endsWith(".html"))) {
   const m = src.match(/^<!--meta\s+(\{[\s\S]*?\})\s*-->\s*/);
   if (!m) throw new Error(`${file} needs a <!--meta {...} --> line at the top`);
   const meta = JSON.parse(m[1]);
-  const body = src.slice(m[0].length);
+  // <!--#include list-tools--> pulls in src/partials/list-tools.html.
+  const body = src.slice(m[0].length).replace(/<!--#include ([\w-]+)-->/g, (_, name) => readFileSync(join(root, "src/partials", `${name}.html`), "utf8"));
   const page = file.replace(/\.html$/, "");
   const nav = meta.nav ?? page;
   const [start, end] = meta.bare ? ["", ""] : shell(groupOf(nav) ?? nav, !!meta.focus);

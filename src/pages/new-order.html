@@ -44,9 +44,9 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-sm" role="radiogroup" aria-label="Customer">
         <template x-for="(c, i) in customers" :key="c.id">
           <button type="button" role="radio" :aria-checked="customer && customer.id === c.id" @click="pickCustomer(c, true)"
-                  :class="customer && customer.id === c.id ? 'border-primary ring-2 ring-primary/30 ' + tint(i).card : tint(i).card"
+                  :class="customer && customer.id === c.id ? 'bg-surface-container-lowest border-primary ring-2 ring-primary/30' : 'bg-surface-container-lowest border-outline-variant'"
                   class="border rounded-xl px-lg py-md flex items-center gap-md text-left hover:border-primary">
-            <span :class="avatarCls(c)" class="w-11 h-11 rounded-full flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(c))"></span>
+            <span :class="avatarCls(c)" class="w-11 h-11 rounded-full flex items-center justify-center font-title text-title-md shrink-0 overflow-hidden"><template x-if="c.photo_url"><img :src="c.photo_url" alt="" loading="lazy" class="w-full h-full object-cover"></template><span x-show="!c.photo_url" x-text="initials(fullName(c))"></span></span>
             <span class="flex flex-col gap-xs min-w-0 flex-1">
               <span class="font-title text-title-md truncate" x-text="fullName(c)"></span>
               <span x-show="REWARDS_ON" class="text-body-sm" :class="c.club_ready ? 'text-on-pink-container font-medium' : 'text-on-surface-variant'"
@@ -119,7 +119,7 @@
       <div class="flex flex-col gap-sm">
         <h2 class="font-headline text-headline-md">In this order</h2>
         <template x-for="(l, i) in lines" :key="l.key">
-          <div :class="tint(i).card" class="border rounded-xl p-lg flex items-center gap-md">
+          <div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-lg flex items-center gap-md">
             <span class="flex flex-col gap-xs min-w-0 flex-1">
               <span class="font-title text-title-md" x-text="l.name"></span>
               <span class="font-label text-label-md rounded-full px-sm py-xs w-fit" :class="lineCounts(l) ? 'bg-teal-container text-on-teal-container' : 'bg-surface-container text-on-surface-variant'" x-text="lineNote(l)"></span>

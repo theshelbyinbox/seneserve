@@ -42,7 +42,7 @@ route("GET", "/api/power-hour", async (ctx) => {
             COALESCE((SELECT p.master_name FROM products p WHERE p.distributor_id = ?1 AND p.id = f.product_id),
                      (SELECT oi.name FROM order_items oi WHERE oi.distributor_id = ?1 AND oi.order_id = f.order_id
                        AND NOT ${notConsumableSql("oi.name")} ORDER BY oi.rowid LIMIT 1)) AS product,
-            c.id AS customer_id, c.first_name, c.last_name, c.phone, c.messenger_url, c.favorites, c.skin_type, c.notes
+            c.id AS customer_id, c.first_name, c.last_name, c.phone, c.email, c.messenger_url, c.photo_url, c.favorites, c.skin_type, c.notes
        FROM follow_ups f JOIN customers c ON c.id = f.customer_id AND c.distributor_id = ?1 AND c.archived_at IS NULL
       WHERE f.distributor_id = ?1 AND f.status = 'open' AND f.due_on <= ?2
       ORDER BY f.due_on ASC, lower(c.first_name) LIMIT 300`, s.today,
@@ -91,7 +91,7 @@ route("GET", "/api/power-hour", async (ctx) => {
   const boughtBy = group(bought, 8), samplesBy = group(samples, 6), refillsBy = group(refills, 6);
   const lastBy = new Map(lastCheck.map((r) => [r.customer_id, r]));
   const queue = [...byCustomer.values()].map(({ lead, ids: fids, reasons }) => ({
-    customer_id: lead.customer_id, first_name: lead.first_name, last_name: lead.last_name, phone: lead.phone, messenger_url: lead.messenger_url,
+    customer_id: lead.customer_id, first_name: lead.first_name, last_name: lead.last_name, phone: lead.phone, email: lead.email, photo_url: lead.photo_url, messenger_url: lead.messenger_url,
     favorites: lead.favorites, skin_type: lead.skin_type, notes: lead.notes,
     follow_up_ids: fids, reasons, due_on: lead.due_on,
     message: fill(templates[lead.kind!] ?? templates.follow_up_1, lead),

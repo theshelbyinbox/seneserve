@@ -94,6 +94,19 @@
                 class="border rounded-full px-lg py-sm whitespace-nowrap font-label text-label-md" x-text="c + (counts[c] ? ' ' + counts[c] : '')"></button>
       </template>
     </div>
+    <div class="flex items-center gap-sm flex-wrap">
+      <div role="group" aria-label="Choose a view" class="inline-flex bg-surface-container-low border border-outline-variant rounded-full p-xs">
+        <template x-for="v in views" :key="v.key">
+          <button type="button" @click="setView(v.key)" :aria-pressed="view === v.key"
+                  :class="view === v.key ? 'bg-primary text-on-primary' : 'text-on-surface-variant hover:text-on-surface'"
+                  class="rounded-full px-md py-xs min-h-9 inline-flex items-center gap-xs">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true" x-text="v.icon"></span>
+            <span class="font-label text-label-md" x-text="v.label"></span>
+          </button>
+        </template>
+      </div>
+    </div>
+    <!--#include list-tools-->
     <div class="flex items-center gap-lg flex-wrap text-body-sm">
       <label class="inline-flex items-center gap-xs cursor-pointer"><input type="checkbox" x-model="hideZero" @change="load()" class="rounded border-outline-variant text-primary w-4 h-4">
         <span x-text="'Hide $0 items' + (zero ? ' (' + zero + ')' : '')"></span></label>
@@ -106,7 +119,7 @@
   <template x-if="error"><p class="bg-pink-container text-on-pink-container rounded-xl p-lg text-body-md" x-text="error"></p></template>
 
   <!-- One collapsible section per category, so 400+ products never make one endless list -->
-  <div class="flex flex-col gap-md" aria-label="Products">
+  <div x-show="view !== 'list'" class="flex flex-col gap-md" aria-label="Products">
     <template x-for="g in groups()" :key="g.name">
       <section class="flex flex-col gap-md">
         <button type="button" @click="toggle(g.name)" :aria-expanded="isOpen(g.name)"
@@ -119,7 +132,7 @@
         </button>
         <div x-show="isOpen(g.name)" class="grid grid-cols-1 lg:grid-cols-2 gap-md items-stretch">
           <template x-for="(p, i) in g.items.slice(0, limitFor(g.name))" :key="p.id">
-          <article :class="tint(i).card" class="border rounded-xl p-lg flex flex-col gap-sm">
+          <article class="bg-surface-container-lowest border border-outline-variant rounded-xl p-lg flex flex-col gap-sm">
             <div class="flex items-start justify-between gap-md">
               <button type="button" @click="openEdit(p)" class="text-left flex flex-col gap-xs min-w-0 hover:opacity-80">
                 <span class="font-title text-title-md text-pretty" x-text="p.master_name"></span>
@@ -152,6 +165,27 @@
       </section>
     </template>
   </div>
+
+  <!-- List: every product on one line -->
+  <section x-show="view === 'list' && products.length" x-cloak aria-label="Product list" class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+    <div class="hidden lg:grid grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)_80px_70px_90px_90px] gap-md px-xl py-sm bg-surface-container-low border-b border-outline-variant font-label text-label-md text-on-surface-variant">
+      <span>Product</span><span>Category</span><span class="text-right">Price</span><span class="text-right">PV</span><span class="text-right">Your cost</span><span class="text-right">Reorder</span>
+    </div>
+    <template x-for="p in ltApply(products).slice(0, rowsShown)" :key="p.id">
+      <button type="button" @click="openEdit(p)" class="w-full text-left grid grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)_80px_70px_90px_90px] items-center gap-x-md gap-y-xs px-lg lg:px-xl py-md border-b border-outline-variant last:border-b-0 hover:bg-surface-container-low">
+        <span class="font-title text-title-md truncate" x-text="p.master_name"></span>
+        <span class="lg:hidden font-title text-title-md tabular-nums" x-text="money(p.price_cents)"></span>
+        <span><span class="bg-sky-container text-on-sky-container rounded-full px-sm py-[2px] font-label text-label-md whitespace-nowrap" x-text="p.category || 'Other'"></span></span>
+        <span class="hidden lg:block text-right tabular-nums text-body-sm" x-text="money(p.price_cents)"></span>
+        <span class="hidden lg:block text-right tabular-nums text-body-sm" x-text="p.pv_x100 ? fmtPv(p.pv_x100) : '-'"></span>
+        <span class="hidden lg:block text-right tabular-nums text-body-sm" x-text="p.wholesale_cents ? money(p.wholesale_cents) : '-'"></span>
+        <span class="hidden lg:block text-right tabular-nums text-body-sm" x-text="p.days_to_reorder ? p.days_to_reorder + ' days' : '-'"></span>
+      </button>
+    </template>
+    <button x-show="ltApply(products).length > rowsShown" type="button" @click="rowsShown += 60"
+            class="w-full border-t border-outline-variant px-xl py-md font-label text-label-md text-primary hover:bg-surface-container-low"
+            x-text="'Show 60 more (' + (ltApply(products).length - rowsShown) + ' left)'"></button>
+  </section>
 
   <template x-if="loaded && !products.length && !error">
     <section class="bg-surface-container-low border border-outline-variant rounded-xl p-xl flex flex-col gap-sm items-start">
@@ -220,10 +254,35 @@
     return {
       q: "", category: "All", categories: [], products: [], total: 0, zero: 0, archived: 0, counts: {}, loaded: false, error: "",
       hideZero: true, showArchived: false, open: {}, more: {}, tidy: null, tidyBusy: false, showDupes: false,
+      views: [{ key: "grouped", label: "By category", icon: "folder_open" }, { key: "cards", label: "Cards", icon: "grid_view" }, { key: "list", label: "List", icon: "view_list" }],
+      view: savedView("catalog", ["grouped", "cards", "list"], "grouped"),
+      setView(v) { this.view = v; this.rowsShown = 60; rememberView("catalog", v); },
+      rowsShown: 60,
+      ...listTools("catalog", {
+        filters: [
+          LT.money("price", "Price", (p) => p.price_cents),
+          { key: "pv", label: "PV", options: [["yes", "Has PV"], ["no", "No PV yet"]], get: (p) => (p.pv_x100 ? "yes" : "no") },
+          { key: "cost", label: "Your cost", options: [["yes", "Known"], ["no", "Not known yet"]], get: (p) => (p.wholesale_cents ? "yes" : "no") },
+          { key: "reorder", label: "Reorder reminder", options: [["yes", "Has one"], ["no", "None"]], get: (p) => (p.days_to_reorder ? "yes" : "no") },
+          { key: "size", label: "Size", options: [["full", "Full size"], ["mini", "Mini"]], get: (p) => (p.is_mini ? "mini" : "full") },
+          { key: "line", label: "Product line", get: (p) => p.line || "" },
+        ],
+        sorts: [
+          { key: "name", label: "Name", type: "text", dir: "asc", get: (p) => p.master_name.toLowerCase() },
+          { key: "price", label: "Price", type: "number", dir: "desc", get: (p) => p.price_cents },
+          { key: "pv_x100", label: "PV", type: "number", dir: "desc", get: (p) => p.pv_x100 },
+          { key: "wholesale", label: "Your cost", type: "number", dir: "desc", get: (p) => p.wholesale_cents },
+          { key: "days_to_reorder", label: "Days to reorder", type: "number", dir: "asc", get: (p) => p.days_to_reorder },
+          { key: "category", label: "Category", type: "text", dir: "asc", get: (p) => p.category || "Other" },
+        ],
+        sort: "name", dir: "asc",
+      }),
+      ltItems() { return this.products; },
       groups() {
-        // A search or a chosen category shows one open list; otherwise one section per category.
-        if (this.q || this.category !== "All") return [{ name: this.category !== "All" ? this.category : "Results", items: this.products }];
-        return this.categories.map((c) => ({ name: c, items: this.products.filter((p) => (p.category || "Other") === c) })).filter((g) => g.items.length);
+        const list = this.ltApply(this.products);
+        // Cards, a search or a chosen category show one open list; otherwise one section per category.
+        if (this.view === "cards" || this.q || this.category !== "All") return [{ name: this.category !== "All" ? this.category : "Results", items: list }];
+        return this.categories.map((c) => ({ name: c, items: list.filter((p) => (p.category || "Other") === c) })).filter((g) => g.items.length);
       },
       isOpen(name) { return name === "Results" || this.category !== "All" || !!this.open[name]; },
       toggle(name) { this.open = { ...this.open, [name]: !this.open[name] }; },

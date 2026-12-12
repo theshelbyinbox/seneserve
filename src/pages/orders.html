@@ -42,14 +42,9 @@
           </button>
         </template>
       </div>
-      <label x-show="view === 'list'" x-cloak class="flex items-center gap-xs">
-        <span class="font-label text-label-md text-on-surface-variant whitespace-nowrap">Sort by</span>
-        <select x-model="sort" @change="rememberSort('orders', sort)"
-                class="bg-surface-container-lowest border border-outline-variant rounded-full py-xs pl-md pr-2xl min-h-9 text-body-sm focus:border-primary focus:ring-0">
-          <template x-for="o in sorts" :key="o.key"><option :value="o.key" x-text="o.label" :selected="o.key === sort"></option></template>
-        </select>
-      </label>
+
     </div>
+    <!--#include list-tools-->
     <div x-show="view !== 'board'" class="flex gap-sm overflow-x-auto -mx-lg px-lg lg:mx-0 lg:px-0 lg:flex-wrap pb-xs" role="group" aria-label="Filter by status">
       <template x-for="f in filters()" :key="f.key">
         <button type="button" @click="status = f.key; picked = []; load()" :aria-pressed="status === f.key"
@@ -68,8 +63,8 @@
   <template x-if="view === 'cards'">
     <div class="flex flex-col gap-xl">
       <template x-for="g in groups().slice(0, monthsShown)" :key="g.month">
-        <section class="flex flex-col gap-md" :aria-label="fmtMonthLong(g.month)">
-          <h2 class="font-headline text-headline-md" x-text="fmtMonthLong(g.month)"></h2>
+        <section class="flex flex-col gap-md" :aria-label="g.month ? fmtMonthLong(g.month) : 'Orders'">
+          <h2 x-show="g.month" class="font-headline text-headline-md" x-text="g.month ? fmtMonthLong(g.month) : ''"></h2>
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-md">
             <template x-for="o in g.orders" :key="o.id">
               <div class="relative">
@@ -339,14 +334,6 @@
     { key: "week", label: "Week", icon: "view_week" },
     { key: "month", label: "Month", icon: "calendar_month" },
   ];
-  const ORDER_SORTS = [
-    { key: "newest", label: "Newest first" },
-    { key: "oldest", label: "Oldest first" },
-    { key: "total_high", label: "Total, high to low" },
-    { key: "total_low", label: "Total, low to high" },
-    { key: "name", label: "Customer, A to Z" },
-    { key: "step", label: "Step" },
-  ];
   function ordersPage() {
     const today = isoDay(new Date());
     return {
@@ -354,8 +341,24 @@
       selecting: false, picked: [], bulkStep: "ordered", busy: false,
       views: ORDER_VIEWS,
       view: savedView("orders", ORDER_VIEWS.map((v) => v.key), "cards"),
-      sorts: ORDER_SORTS,
-      sort: savedSort("orders", ORDER_SORTS.map((s) => s.key), "newest"),
+      ...listTools("orders", {
+        filters: [
+          { key: "step", label: "Step", options: ORDER_STEPS.map((k) => [k, STEP_STYLE[k].long]), get: (o) => o.step },
+          { key: "paid", label: "Paid", options: [["yes", "Paid"], ["no", "Not paid yet"]], get: (o) => (o.paid_at ? "yes" : "no") },
+          LT.month("sold_on", "Month sold"),
+          LT.money("total", "Total", (o) => o.total_cents),
+          { key: "customer", label: "Customer", get(o) { return this.who(o); } },
+        ],
+        sorts: [
+          { key: "sold_on", label: "Date sold", type: "date", dir: "desc", get: (o) => o.sold_on + String(o.number).padStart(8, "0") },
+          { key: "total", label: "Total", type: "number", dir: "desc", get: (o) => o.total_cents },
+          { key: "customer", label: "Customer", type: "text", dir: "asc", get(o) { return this.who(o).toLowerCase(); } },
+          { key: "number", label: "Order number", type: "number", dir: "desc", get: (o) => o.number },
+          { key: "items", label: "Items", type: "text", dir: "asc", get: (o) => itemTitles(o.items).toLowerCase() },
+        ],
+        sort: "sold_on", dir: "desc",
+      }),
+      ltItems() { return this.orders; },
       today, cursor: today, selectedDay: today, more: {},
       filters() {
         return [{ key: "all", label: "All" }, ...ORDER_STEPS.map((k) => ({ key: k, label: STEP_STYLE[k].long }))];
@@ -402,7 +405,7 @@
       },
       byDay() {
         const map = {};
-        for (const o of this.orders) (map[o.sold_on] ||= []).push(o);
+        for (const o of this.ltApply(this.orders)) (map[o.sold_on] ||= []).push(o);
         return map;
       },
       days() {
@@ -432,30 +435,21 @@
       },
       monthsShown: 2, rowsShown: 50,
       groups() {
+        const list = this.ltApply(this.orders);
+        if (this.lt.sort !== "sold_on") return list.length ? [{ month: "", orders: list }] : [];
         const out = [];
-        for (const o of this.orders) {
+        for (const o of list) {
           const m = o.sold_on.slice(0, 7);
           if (!out.length || out[out.length - 1].month !== m) out.push({ month: m, orders: [] });
           out[out.length - 1].orders.push(o);
         }
         return out;
       },
-      sorted() {
-        const byNewest = (a, b) => b.sold_on.localeCompare(a.sold_on) || b.number - a.number;
-        const cmp = {
-          newest: byNewest,
-          oldest: (a, b) => byNewest(b, a),
-          total_high: (a, b) => b.total_cents - a.total_cents || byNewest(a, b),
-          total_low: (a, b) => a.total_cents - b.total_cents || byNewest(a, b),
-          name: (a, b) => this.who(a).localeCompare(this.who(b)) || byNewest(a, b),
-          step: (a, b) => ORDER_STEPS.indexOf(a.step) - ORDER_STEPS.indexOf(b.step) || byNewest(a, b),
-        }[this.sort] || byNewest;
-        return [...this.orders].sort(cmp);
-      },
+      sorted() { return this.ltApply(this.orders); },
       // Open orders lead the way; Delivered keeps only its newest few until she asks for more.
       board() {
         return ORDER_STEPS.map((key, i) => {
-          const items = this.orders.filter((o) => o.step === key);
+          const items = this.ltApply(this.orders).filter((o) => o.step === key);
           const start = key === "delivered" ? 10 : 30;
           return { key, items, shown: start + (this.more[key] || 0), next: i >= 1 && i < 4 ? ORDER_STEPS[i + 1] : null };
         });

@@ -95,9 +95,9 @@
         <p class="text-body-sm text-on-surface-variant" x-text="d.counts.today ? (d.counts.today === 1 ? '1 person would love to hear from you today.' : d.counts.today + ' people would love to hear from you today.') : 'No one is waiting on you today. Enjoy it.'"></p>
         <div class="flex flex-col gap-sm">
           <template x-for="(f, i) in d.followUps" :key="f.id">
-            <a :href="'/follow-ups'" class="bg-surface-container border border-outline-variant rounded-lg p-md flex items-center justify-between gap-md hover:border-primary">
+            <a :href="'/follow-ups'" class="bg-surface-container-lowest border border-outline-variant rounded-lg p-md flex items-center justify-between gap-md hover:border-primary">
               <span class="flex items-center gap-md min-w-0">
-                <span :class="avatarCls(f)" class="w-10 h-10 rounded-full flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(f))"></span>
+                <span :class="avatarCls(f)" class="w-10 h-10 rounded-full flex items-center justify-center font-title text-title-md shrink-0 overflow-hidden"><template x-if="f.photo_url"><img :src="f.photo_url" alt="" loading="lazy" class="w-full h-full object-cover"></template><span x-show="!f.photo_url" x-text="initials(fullName(f))"></span></span>
                 <span class="flex flex-col gap-xs min-w-0">
                   <span class="font-title text-title-md truncate" x-text="shortName(f)"></span>
                   <span class="text-body-sm text-on-surface-variant truncate" x-text="followUpWhy(f)"></span>
@@ -129,7 +129,7 @@
         <template x-for="(r, i) in d.rewards.slice(0, 5)" :key="r.id">
           <div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-md flex items-center justify-between gap-md">
             <span class="flex items-center gap-md min-w-0">
-              <span :class="avatarCls(r)" class="w-10 h-10 rounded-full flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(r))"></span>
+              <span :class="avatarCls(r)" class="w-10 h-10 rounded-full flex items-center justify-center font-title text-title-md shrink-0 overflow-hidden"><template x-if="r.photo_url"><img :src="r.photo_url" alt="" loading="lazy" class="w-full h-full object-cover"></template><span x-show="!r.photo_url" x-text="initials(fullName(r))"></span></span>
               <span class="min-w-0">
                 <span class="block font-title text-title-md truncate" x-text="shortName(r)"></span>
                 <span class="block text-body-sm text-on-surface-variant" x-text="'Earned ' + fmtDate(r.earned_on) + ' · Exp ' + fmtDate(r.expires_on)"></span>
@@ -181,7 +181,7 @@
           <template x-for="(o, i) in d.recent" :key="o.id">
             <a :href="'/order?id=' + o.id" class="py-md flex items-center justify-between gap-md hover:opacity-80">
               <span class="flex items-center gap-md min-w-0">
-                <span :class="avatarCls(o)" class="w-10 h-10 rounded-full flex items-center justify-center font-title text-title-md shrink-0" x-text="initials(fullName(o))"></span>
+                <span :class="avatarCls(o)" class="w-10 h-10 rounded-full flex items-center justify-center font-title text-title-md shrink-0 overflow-hidden"><template x-if="o.photo_url"><img :src="o.photo_url" alt="" loading="lazy" class="w-full h-full object-cover"></template><span x-show="!o.photo_url" x-text="initials(fullName(o))"></span></span>
                 <span class="flex flex-col gap-xs min-w-0">
                   <span class="font-title text-title-md truncate" x-text="shortName(o)"></span>
                   <span class="text-body-sm text-on-surface-variant truncate" x-text="itemTitles(o.items)"></span>
