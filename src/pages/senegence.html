@@ -306,7 +306,12 @@
           new_customer_name: r.kind === "website" && !r.match && r.addCustomer ? r.name : null,
         }));
         try {
-          const d = await api("/senegence/import", { method: "POST", body: { rows } });
+          // A few orders per trip, so each request stays inside the free plan's database limit.
+          const d = { added: 0, duplicates: 0, skipped: 0, new_customers: 0 };
+          for (let i = 0; i < rows.length; i += 4) {
+            const part = await api("/senegence/import", { method: "POST", body: { rows: rows.slice(i, i + 4) } });
+            for (const k of Object.keys(d)) d[k] += part[k] || 0;
+          }
           const extra = [d.duplicates ? `${d.duplicates} already saved` : "", d.new_customers ? `${d.new_customers} new ${d.new_customers === 1 ? "customer" : "customers"}` : ""].filter(Boolean);
           toast(`Added ${d.added === 1 ? "1 order" : d.added + " orders"}${extra.length ? " (" + extra.join(", ") + ")" : ""}.`);
           Object.assign(this, { mode: "list", csv: null });
